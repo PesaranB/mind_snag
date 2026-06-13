@@ -157,6 +157,13 @@ def build_catgt_command(
         flags.append("-gblcar")
     if c.gfix:
         flags.append(f"-gfix={c.gfix}")
+    # Extracting from a stream requires that stream's process flag (-ap already set;
+    # NIDQ needs -ni, OneBox needs -ob). Infer from the js field of xd/xa (0=NI,1=OB,2=AP).
+    js_used = {s.split(",", 1)[0] for s in (c.xd, c.xa) if s}
+    if "0" in js_used and "-ni" not in flags:
+        flags.append("-ni")
+    if "1" in js_used and "-ob" not in flags:
+        flags.append("-ob")
     if c.xd:
         flags.append(f"-xd={c.xd}")       # rig-specific; empty ⇒ no sync extracted
     if c.xa:
