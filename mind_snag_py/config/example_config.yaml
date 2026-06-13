@@ -48,10 +48,12 @@ catgt:
   lffilter: "butter,12,1,500"
   gblcar: true                     # global demux + CAR
   gfix: "0.4,0.1,0.02"             # artifact fix (amp,slope,noise); "" to disable
-  tshift: true                     # ADDED vs geffenlab — multiplex phase-shift correction
-  # RIG-SPECIFIC: the AD-mouse default is "1,0,13,6,500" / "1,0,0,0,0,0". You MUST set
-  # these for the target rig's NIDQ sync/SY + fiducial wiring (e.g. Troopa). Empty =
-  # no sync extracted (then CatGT/TPrime cannot supply the AP->NIDQ alignment leg).
+  tshift: true                     # CatGT default-ON (multiplex phase-shift); false => -no_tshift
+  # RIG-SPECIFIC sync extraction (js: 0=NI,1=OB,2=AP). geffenlab/OneBox used
+  # xd="1,0,13,6,500" / xa="1,0,0,0,0,0". Troopa (classic NIDQ, sync on ANALOG ch1 @1.1V):
+  #   xd: "2,0,384,6,500"   # imec SY (ch384)
+  #   xa: "0,0,1,1.0,1.5,25" # NI analog sync ch1
+  # Empty => that stream's sync not extracted (CatGT cannot supply the AP->NIDQ leg).
   xd: ""
   xa: ""
   extra_flags: ""

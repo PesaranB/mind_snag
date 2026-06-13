@@ -72,12 +72,16 @@ class CatgtConfig:
     global demux/CAR, optional artifact-fix, phase-shift) and extracts sync edges
     BEFORE Kilosort. KS4 must then NOT re-CAR (see KilosortConfig.do_CAR=False).
 
-    Levers mirror the geffenlab as-nidq production command; defaults match it
-    EXCEPT ``tshift`` (added here to close the multiplex phase-shift gap that
-    KS4 alone lacks). ``runit_path`` points at the SpikeGLX CatGT-linux launcher
-    (in-container default; override to an extracted copy). ``xd``/``xa`` are
-    RIG-SPECIFIC NIDQ maps and MUST be set for the target rig (the AD-mouse
-    default is wrong for Troopa) — empty means "do not extract sync".
+    Levers mirror the geffenlab as-nidq production command. ``tshift`` (multiplex
+    phase-shift correction) is CatGT DEFAULT-ON — running CatGT closes the
+    phase-shift gap that KS4 alone lacks; set tshift=False to emit ``-no_tshift``.
+    ``runit_path`` points at the SpikeGLX CatGT-linux launcher (in-container
+    default; override to an extracted copy). ``xd`` (digital, js,ip,word,bit,ms)
+    and ``xa`` (analog, js,ip,word,thr1,thr2,ms) are RIG-SPECIFIC sync maps
+    [js: 0=NI,1=OB,2=AP] and MUST be set for the target rig — empty means "do not
+    extract that stream's sync". E.g. Troopa: imec SY xd="2,0,384,6,500" + NI
+    analog sync xa="0,0,1,1.0,1.5,25" (sync on NIDQ analog ch1 @ ~1.1V); geffenlab
+    (OneBox) used xd="1,0,13,6,500" / xa="1,0,0,0,0,0".
     """
 
     enabled: bool = False
@@ -87,9 +91,9 @@ class CatgtConfig:
     lffilter: str = "butter,12,1,500"
     gblcar: bool = True
     gfix: str = "0.4,0.1,0.02"   # "" to disable artifact fix
-    tshift: bool = True          # NOTE: added vs geffenlab recipe (closes phase-shift gap)
-    xd: str = ""                 # e.g. "1,0,13,6,500" — MUST set for the rig's sync/SY wiring
-    xa: str = ""                 # e.g. "1,0,0,0,0,0"
+    tshift: bool = True          # CatGT default-ON; False emits -no_tshift
+    xd: str = ""                 # digital sync js,ip,word,bit,ms (Troopa imec SY: "2,0,384,6,500")
+    xa: str = ""                 # analog sync js,ip,word,thr1,thr2,ms (Troopa NI: "0,0,1,1.0,1.5,25")
     extra_flags: str = ""        # escape hatch for additional raw CatGT flags
     dest_subdir: str = "catgt"   # output under {data_root}/{day}/{dest_subdir}/
 

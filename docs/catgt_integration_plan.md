@@ -66,9 +66,12 @@ runit.sh 'CatGT -dir=<raw>/ecephys -run=<RUN> -g=0 -t=0 -prb_fld -ob -ap -lf -ob
   -apfilter=butter,12,300,9000 -lffilter=butter,12,1,500 -gblcar -gfix=0.4,0.1,0.02
   -xd=1,0,13,6,500 -xa=1,0,0,0,0,0 -supercat_skip_ni_ob_bin -dest=<catgt_out> -out_prb_fld'
 ```
-- **ADD `-tshift`** — absent from geffenlab's recipe; it's the phase-shift leg mind_snag/KS4 lack.
-- **RESET `-xd`/`-xa`** — `1,0,13,6,500` / `1,0,0,0,0,0` is the AD-mouse NIDQ map; set Troopa's SY +
-  fiducial wiring (this is the AP→NIDQ-feeding leg).
+- **`tshift` is CatGT DEFAULT-ON** (flag is the negative `-no_tshift`). geffenlab's command has
+  neither → it phase-corrects by default; running CatGT closes the gap KS4 lacks automatically. No
+  flag to add — just don't pass `-no_tshift`.
+- **RESET `-xd`/`-xa` for the rig** (`js: 0=NI,1=OB,2=AP`). geffenlab (OneBox): `-xd=1,0,13,6,500` /
+  `-xa=1,0,0,0,0,0`. **Troopa (classic NIDQ, sync on ANALOG ch1 @1.1V):** imec SY `-xd=2,0,384,6,500`
+  + NI analog sync `-xa=0,0,1,1.0,1.5,25`. This is the AP→NIDQ-feeding leg.
 
 Add a paired **TPrime** call (`tprime.py` pattern) to fit AP→NIDQ from the extracted edges → write
 `nidq_drift_model_weights` into `ap_meta` (the `procSpikeglxMetadata` replacement, §2 option a).

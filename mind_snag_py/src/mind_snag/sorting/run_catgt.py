@@ -74,9 +74,15 @@ def supply_ap_nidq_weights(
     """
     out_bin = catgt_output_bin(cfg, day, run, gate, np_num)
     cg_dir = out_bin.parent
+    # imec SY edges (digital, ch384). NIDQ/OneBox sync may be digital (xd) OR analog
+    # (xa) depending on the rig — Troopa's is analog (NIDQ analog ch1), geffenlab's
+    # is digital (OneBox). Glob both.
     ap_edges = sorted(cg_dir.glob("*.ap.xd_*.txt"))
-    ni_edges = (sorted(cg_dir.parent.rglob("*.obx.xd_*.txt"))
-                or sorted(cg_dir.parent.rglob("*.nidq.xd_*.txt")))
+    ni_edges = []
+    for pat in ("*.nidq.xa_*.txt", "*.nidq.xd_*.txt", "*.obx.xa_*.txt", "*.obx.xd_*.txt"):
+        ni_edges = sorted(cg_dir.parent.rglob(pat))
+        if ni_edges:
+            break
     if not ap_edges or not ni_edges:
         logger.warning(
             "CatGT sync-edge files not found (ap=%s, nidq=%s); cannot supply "
@@ -142,8 +148,11 @@ def build_catgt_command(
     ]
     if c.apfilter:
         flags.append(f"-apfilter={c.apfilter}")
-    if c.tshift:
-        flags.append("-tshift")          # ADDED vs geffenlab — phase-shift correction
+    if not c.tshift:
+        # tshift (multiplex phase-shift correction) is CatGT DEFAULT-ON; the flag is
+        # the negative. Only emit it to DISABLE. Running CatGT thus closes the
+        # phase-shift gap automatically (KS4 alone has no equivalent).
+        flags.append("-no_tshift")
     if c.gblcar:
         flags.append("-gblcar")
     if c.gfix:
