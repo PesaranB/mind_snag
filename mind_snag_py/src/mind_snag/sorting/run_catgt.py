@@ -28,13 +28,83 @@ real run (see catgt_integration_plan.md §4).
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 from pathlib import Path
 
+import numpy as np
+
 from mind_snag.config import MindSnagConfig
 
 logger = logging.getLogger(__name__)
+
+
+def nidq_weights_sidecar(
+    cfg: MindSnagConfig, day: str, run: str, gate: int, np_num: int,
+) -> Path:
+    """Path to the CatGT/TPrime-supplied AP->NIDQ linear weights (option a).
+
+    Written next to the CatGT output; read by extract_spikes when catgt.enabled,
+    replacing the procSpikeglxMetadata-sourced ``ap_meta.nidq_drift_model_weights``.
+    The NIDQ->rec (ROS fiducial) leg is unchanged.
+    """
+    out_bin = catgt_output_bin(cfg, day, run, gate, np_num)
+    return out_bin.parent / "nidq_drift_model_weights.json"
+
+
+def supply_ap_nidq_weights(
+    cfg: MindSnagConfig, day: str, run: str, gate: int, np_num: int,
+) -> np.ndarray | None:
+    """Fit AP->NIDQ linear weights [intercept, slope] from CatGT sync edges (option a).
+
+    Reproduces procSpikeglxMetadata.m: match the imec-AP SY-sync up-crossings against
+    the NIDQ/OneBox sync up-crossings (both extracted by CatGT to .xd_*.txt, one edge
+    time in seconds per line) and least-squares fit. NIDQ is the master timebase, so
+    the convention matches extract_spikes: ``t_nidq = w[0] + w[1] * t_ap``.
+
+    For purely-linear AP<->NIDQ (constant clock ratio) this equals what TPrime would
+    produce; TPrime (cfg.catgt.tprime_path) is the more-general fallback for piecewise
+    drift / multi-segment offsets (see _ct_offsets.txt) — not needed for a single
+    linear leg. Returns the weights, or None if the edge files can't be matched.
+
+    NOTE (validate on first run): assumes CatGT .xd_*.txt = one rising-edge time in
+    seconds per line, and the imec SY file matches ``*.ap.xd_*.txt`` while the NIDQ/
+    OneBox sync matches ``*.obx.xd_*.txt`` / ``*.nidq.xd_*.txt``.
+    """
+    out_bin = catgt_output_bin(cfg, day, run, gate, np_num)
+    cg_dir = out_bin.parent
+    ap_edges = sorted(cg_dir.glob("*.ap.xd_*.txt"))
+    ni_edges = (sorted(cg_dir.parent.rglob("*.obx.xd_*.txt"))
+                or sorted(cg_dir.parent.rglob("*.nidq.xd_*.txt")))
+    if not ap_edges or not ni_edges:
+        logger.warning(
+            "CatGT sync-edge files not found (ap=%s, nidq=%s); cannot supply "
+            "AP->NIDQ weights. extract_spikes will fall back to ap_meta.",
+            bool(ap_edges), bool(ni_edges),
+        )
+        return None
+
+    t_ap = np.loadtxt(ap_edges[0]).ravel()
+    t_ni = np.loadtxt(ni_edges[0]).ravel()
+    n = min(t_ap.size, t_ni.size)
+    if n < 2:
+        logger.warning("Too few matched sync edges (%d) to fit AP->NIDQ weights.", n)
+        return None
+    slope, intercept = np.polyfit(t_ap[:n], t_ni[:n], 1)
+    w_nidq = np.array([intercept, slope])  # extract_spikes: t_nidq = w[0] + w[1]*t_ap
+
+    sidecar = nidq_weights_sidecar(cfg, day, run, gate, np_num)
+    sidecar.write_text(json.dumps({
+        "nidq_drift_model_weights": w_nidq.tolist(),
+        "n_sync_edges": int(n),
+        "source": "catgt_sync_edges_linear_fit",
+        "ap_edge_file": ap_edges[0].name,
+        "nidq_edge_file": ni_edges[0].name,
+    }, indent=2))
+    logger.info("Supplied AP->NIDQ weights %s from %d sync edges -> %s",
+                w_nidq.tolist(), n, sidecar)
+    return w_nidq
 
 
 def catgt_output_bin(
@@ -140,6 +210,12 @@ def run_catgt(
             raise FileNotFoundError(f"Expected CatGT output not found: {out_bin}")
         outputs.append(out_bin)
         logger.info("CatGT output: %s", out_bin)
+
+        # Option (a): supply the AP->NIDQ weights from the CatGT sync edges, so
+        # extract_spikes uses them instead of the procSpikeglxMetadata ap_meta field.
+        # (The NIDQ->rec ROS-fiducial leg, rec_drift_model_weights, is untouched.)
+        if cfg.catgt.xd:
+            supply_ap_nidq_weights(cfg, day, run, gate, np_num)
     return outputs
 
 

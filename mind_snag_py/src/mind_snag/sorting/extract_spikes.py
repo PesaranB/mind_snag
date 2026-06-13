@@ -91,6 +91,30 @@ def _apply_drift_correction(
     return w_rec[0] + w_rec[1] * st_nidq
 
 
+def _w_nidq(cfg: MindSnagConfig, day: str, rec: str, np_num: int, ap_meta) -> np.ndarray:
+    """AP->NIDQ weights, sourced from CatGT when enabled (option a), else ap_meta.
+
+    When cfg.catgt.enabled, read the CatGT/TPrime-supplied sidecar written by
+    run_catgt.supply_ap_nidq_weights (the procSpikeglxMetadata replacement). The
+    NIDQ->rec (ROS fiducial) leg is unchanged — w_rec still comes from nidq_meta.
+    Falls back to the ap_meta field if catgt is off or the sidecar is missing.
+    """
+    if getattr(cfg, "catgt", None) is not None and cfg.catgt.enabled:
+        import json
+        from mind_snag.sorting.run_catgt import nidq_weights_sidecar, _resolve_run_gate
+        run, gate = _resolve_run_gate(cfg.data_root / day / "spikeglx_data", rec)
+        sidecar = nidq_weights_sidecar(cfg, day, run, gate, np_num)
+        if sidecar.exists():
+            w = json.loads(sidecar.read_text())["nidq_drift_model_weights"]
+            logger.info("Using CatGT-supplied AP->NIDQ weights from %s", sidecar)
+            return np.atleast_1d(np.asarray(w, dtype=float))
+        logger.warning(
+            "catgt.enabled but no AP->NIDQ sidecar at %s; falling back to ap_meta.",
+            sidecar,
+        )
+    return np.atleast_1d(_get_field(ap_meta, "nidq_drift_model_weights"))
+
+
 def _extract_grouped(
     cfg, sp, max_site, day, recs, tower, np_num, gflag, ks_dir, data_root,
 ):
@@ -121,8 +145,8 @@ def _extract_grouped(
         mask = (sp.st <= theo_offset + theo_dur) & (sp.st > theo_offset)
         st_select = sp.st[mask] - theo_offset
 
-        # Drift correction
-        w_nidq = np.atleast_1d(_get_field(ap_meta, "nidq_drift_model_weights"))
+        # Drift correction (AP->NIDQ supplied by CatGT when enabled; NIDQ->rec from nidq_meta)
+        w_nidq = _w_nidq(cfg, day, rec, np_num, ap_meta)
         w_rec = np.atleast_1d(_get_field(nidq_meta, "rec_drift_model_weights"))
 
         new_spike_times = _apply_drift_correction(st_select, w_nidq, w_rec)
@@ -191,8 +215,8 @@ def _extract_single(
     mask = (sp.st < theo_dur) & (sp.st > 0)
     st_select = sp.st[mask]
 
-    # Drift correction
-    w_nidq = np.atleast_1d(_get_field(ap_meta, "nidq_drift_model_weights"))
+    # Drift correction (AP->NIDQ supplied by CatGT when enabled; NIDQ->rec from nidq_meta)
+    w_nidq = _w_nidq(cfg, day, rec, np_num, ap_meta)
     w_rec = np.atleast_1d(_get_field(nidq_meta, "rec_drift_model_weights"))
 
     new_spike_times = _apply_drift_correction(st_select, w_nidq, w_rec)
