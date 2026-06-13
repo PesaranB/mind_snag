@@ -51,8 +51,20 @@ def run_kilosort4(
     grp_dir = group_rec_dir(data_root, day, tower, np_num, path_cfg=cfg.paths)
     grp_dir.mkdir(parents=True, exist_ok=True)
 
-    # Concatenate input data if grouped
-    if grouped:
+    # Resolve KS4 input. When the CatGT pre-stage is enabled, sort the
+    # CatGT-conditioned (tcat) output instead of the raw .ap.bin.
+    if cfg.catgt.enabled:
+        from mind_snag.sorting.run_catgt import catgt_output_bin, _resolve_run_gate
+        if grouped:
+            raise NotImplementedError(
+                "grouped + CatGT is not wired yet: CatGT emits one tcat per run; "
+                "concatenating tcat outputs (or CatGT -supercat) is the follow-up. "
+                "Validate CatGT-based sorting single-rec first."
+            )
+        raw_dir = data_root / day / "spikeglx_data"
+        run, gate = _resolve_run_gate(raw_dir, recs[0])
+        input_data = catgt_output_bin(cfg, day, run, gate, np_num)
+    elif grouped:
         combined_bin = _concatenate_bins(
             cfg, day, recs, tower, np_num, rec_str, grp_dir, override,
         )
@@ -221,8 +233,20 @@ def _run_ks4_api(
     settings = dict(DEFAULT_SETTINGS)
     settings["data_dir"] = str(input_data.parent)
     settings["results_dir"] = str(results_dir)
-    settings["n_chan_bin"] = 385  # default for NP1
-    settings["batch_size"] = 60000
+    settings["n_chan_bin"] = cfg.kilosort.n_chan_bin
+    settings["batch_size"] = cfg.kilosort.batch_size
+    # Optional KS4 overrides (None = keep KS4 default). When a CatGT pre-stage
+    # already global-CAR'd the data, set cfg.kilosort.do_CAR=False to avoid
+    # double-CAR (the CatGT-mode check below warns if it's left on).
+    if cfg.kilosort.do_CAR is not None:
+        settings["do_CAR"] = cfg.kilosort.do_CAR
+    if cfg.kilosort.nblocks is not None:
+        settings["nblocks"] = cfg.kilosort.nblocks
+    if cfg.catgt.enabled and settings.get("do_CAR", True):
+        logger.warning(
+            "CatGT pre-stage is enabled but KS4 do_CAR is still True — this "
+            "double-CARs. Set cfg.kilosort.do_CAR=False for CatGT-conditioned input."
+        )
 
     logger.info("Starting Kilosort4...")
     run_kilosort(

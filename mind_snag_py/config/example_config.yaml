@@ -35,3 +35,31 @@ raster:
 
 isolation:
   window_sec: 100
+
+# CatGT pre-sort conditioning (SpikeGLX). OFF by default — when enabled=false this
+# whole block is a no-op and the pipeline behaves exactly as before. When enabled,
+# Stage 0 runs CatGT before Kilosort and KS4 must NOT re-CAR (set kilosort.do_CAR=false).
+catgt:
+  enabled: false
+  # SpikeGLX CatGT-linux launcher. In-container default; override to an extracted copy.
+  runit_path: "/opt/CatGT/CatGT-linux/runit.sh"
+  tprime_path: "/opt/TPrime/TPrime-linux/runit.sh"
+  apfilter: "butter,12,300,9000"   # matches geffenlab production recipe
+  lffilter: "butter,12,1,500"
+  gblcar: true                     # global demux + CAR
+  gfix: "0.4,0.1,0.02"             # artifact fix (amp,slope,noise); "" to disable
+  tshift: true                     # ADDED vs geffenlab — multiplex phase-shift correction
+  # RIG-SPECIFIC: the AD-mouse default is "1,0,13,6,500" / "1,0,0,0,0,0". You MUST set
+  # these for the target rig's NIDQ sync/SY + fiducial wiring (e.g. Troopa). Empty =
+  # no sync extracted (then CatGT/TPrime cannot supply the AP->NIDQ alignment leg).
+  xd: ""
+  xa: ""
+  extra_flags: ""
+  dest_subdir: "catgt"
+
+# KS4 setting overrides (null = use Kilosort DEFAULT_SETTINGS).
+kilosort:
+  do_CAR: null      # set false when catgt.enabled (CatGT already CAR'd) to avoid double-CAR
+  nblocks: null     # non-rigid drift blocks; null = KS4 default
+  batch_size: 60000
+  n_chan_bin: 385

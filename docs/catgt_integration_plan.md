@@ -1,0 +1,138 @@
+# CatGT-based mind_snag — implementation & validation plan
+
+**Status:** plan only (no code changed, nothing run). Authored 2026-06-13.
+**Goal:** insert CatGT as a pre-sort stage feeding mind_snag's KS4, closing the two gaps vs the
+current pipeline — **inter-sample phase-shift (`-tshift`)** and **in-pipeline NIDQ sync-edge
+extraction** — and making filter/CAR explicit/inspectable, without regressing unit yield or the
+trial-aligned timebase.
+
+---
+
+## 1. Current state (what the code does today)
+
+- `mind_snag_py/.../pipeline.py`: 7 stages — **KILOSORT → EXTRACT → ISOLATION → RASTERS → CURATION →
+  ISO_UNITS → STITCHING** (+HEATMAP), `Stage` enum, selective execution.
+- Stage 1 `sorting/run_kilosort4.py`: feeds the **raw** `.ap.bin` (`paths.raw_data` =
+  `{day}/spikeglx_data/{rec}/{rec}_imec{np_num}`) to KS4 with `DEFAULT_SETTINGS` + `n_chan_bin=385` +
+  `batch_size=60000`. ⇒ KS4 defaults apply: `do_CAR=True`, internal high-pass, drift (`nblocks`),
+  whitening — **no `-tshift`**, no explicit pre-pass.
+- Stage 2 `sorting/extract_spikes.py`: two-stage drift correction
+  **AP → NIDQ → rec** via *precomputed* `nidq_drift_model_weights` (from `ap_meta`) and
+  `rec_drift_model_weights` (from `rec{rec}.nidq_meta.mat`); applied as two linear maps
+  `t_nidq = w_nidq[0] + w_nidq[1]·t_ap`, `t_rec = w_rec[0] + w_rec[1]·t_nidq`.
+
+mind_snag has **no preprocessing module** — all signal conditioning is KS4-internal, and the
+AP→NIDQ→rec weights are consumed, not computed here.
+
+## 2. Provenance of the drift weights (traced) — decides the sync reconciliation
+
+The two weight vectors come from **two different upstream MATLAB steps**, and only the first
+overlaps CatGT:
+
+| stage | weights | computed by | from what | overlaps CatGT? |
+|---|---|---|---|---|
+| **AP → NIDQ** | `nidq_drift_model_weights` (in `ap_meta`) | `analyze/matlab/proc/procSpikeglxMetadata.m` | up-crossings of the SpikeGLX **SY sync** channel (ch 384) + the NIDQ sync; linear fit, **NIDQ = master** | **YES — this is exactly CatGT `-SY` extraction + TPrime** |
+| **NIDQ → rec** | `rec_drift_model_weights` (in `nidq_meta`) | `analyze/matlab/proc/procAlignSourcesToRos.m` | the shared **fiducial pulse** (`fiducial.mat` / `fiducial_pulse.mat`): NIDQ analog threshold-crossings (`nidq_data.fiducial_sig > 2.5`) vs the **ROS bag** event times; `t_rec = w(1)+w(2)·t_nidq` | **NO — rig-specific ROS-bag bridge** |
+
+(`procAlignSourcesToRos.m` also writes `ros_meta.rec_drift_model_weights` and an Intan variant
+`intan_meta.rec_drift_model_weights` for other acquisition systems — same fiducial-bridge idea.)
+
+**Consequence — the reconciliation is decided: option (a), scoped.**
+- **CatGT `-SY`/`-xd` extraction + TPrime SUPPLIES the AP→NIDQ map**, replacing
+  `procSpikeglxMetadata.m`'s sync-edge fit. Same physics (shared square-wave sync edges), native to
+  CatGT/TPrime.
+- **The NIDQ→ROS fiducial bridge (`procAlignSourcesToRos.m`) STAYS untouched** — CatGT/TPrime have no
+  notion of the ROS bag clock; the fiducial-to-rosbag fit is rig-specific and out of scope.
+- `extract_spikes.py`'s two-stage interface (`w_nidq`, `w_rec`) is preserved — **only the source of
+  `w_nidq` changes** (CatGT/TPrime instead of `procSpikeglxMetadata`); `w_rec` is unchanged.
+
+## 3. Changes (when implemented — not now)
+
+**3.1 New Stage 0 `CATGT`** — `Stage.CATGT` at the front of `ALL_STAGES`; new
+`sorting/run_catgt.py` building + invoking the CatGT command (via `runit.sh`) and writing
+`catgt_<run>/` (conditioned `.ap.bin` + `.meta` + sync-edge `.txt`).
+
+**Binary (traced 2026-06-13):** no host-PATH CatGT; the only install is the SpikeGLX Linux build
+*inside the geffenlab `as-nidq` Proceed Docker image*:
+`…/geffenlab/docker-data/anjali/docker/overlay2/e91015b…/diff/opt/CatGT/CatGT-linux/` (ELF `CatGT` +
+`libs/` + `runit.sh`). Wrapper to mirror: `…/diff/opt/code/catgt.py` (`run_catgt()` →
+`subprocess.run([runit.sh, 'CatGT …'], cwd=out)`); `tprime.py` is the sibling. **Run options:** (i)
+invoke the geffenlab container, or (ii) extract the self-contained `CatGT-linux/` dir to a stable
+path and call its `runit.sh`. `run_catgt.py` shells out exactly as `catgt.py` does.
+
+**Command (geffenlab production, from AD028 `catGTCmdline0`) + Troopa adaptations:**
+```
+runit.sh 'CatGT -dir=<raw>/ecephys -run=<RUN> -g=0 -t=0 -prb_fld -ob -ap -lf -obx=0 -prb=0
+  -apfilter=butter,12,300,9000 -lffilter=butter,12,1,500 -gblcar -gfix=0.4,0.1,0.02
+  -xd=1,0,13,6,500 -xa=1,0,0,0,0,0 -supercat_skip_ni_ob_bin -dest=<catgt_out> -out_prb_fld'
+```
+- **ADD `-tshift`** — absent from geffenlab's recipe; it's the phase-shift leg mind_snag/KS4 lack.
+- **RESET `-xd`/`-xa`** — `1,0,13,6,500` / `1,0,0,0,0,0` is the AD-mouse NIDQ map; set Troopa's SY +
+  fiducial wiring (this is the AP→NIDQ-feeding leg).
+
+Add a paired **TPrime** call (`tprime.py` pattern) to fit AP→NIDQ from the extracted edges → write
+`nidq_drift_model_weights` into `ap_meta` (the `procSpikeglxMetadata` replacement, §2 option a).
+
+**3.2 Stage 1 `run_kilosort4.py`** — correctness-critical:
+- Repoint KS4 `input_data` at `catgt_<run>/`'s `.ap.bin` (new `paths.catgt_output`).
+- **`settings["do_CAR"] = False`** — CatGT already global-CAR'd; leaving True double-CARs.
+- Don't re-band-limit (CatGT did `-apfilter` + `-tshift`); keep KS4 whitening + drift (`nblocks`).
+  KS4's internal high-pass is benign on already-filtered data — **confirm** in validation.
+- Make these **config-driven** (new `kilosort:` block) so CatGT-vs-raw is a toggle, not a hardcode.
+
+**3.3 Stage 2 `extract_spikes.py`** — **decided: option (a), CatGT+TPrime *supplies* the AP→NIDQ
+leg.** Consume the CatGT/TPrime-supplied `nidq_drift_model_weights`; **leave the
+`rec_drift_model_weights` (ROS fiducial bridge) path unchanged**. No interface change — only the
+*source* of `w_nidq`. **Do NOT retire `procSpikeglxMetadata.m`'s AP→NIDQ fit yet** — keep it running
+in parallel through validation so the two `w_nidq` maps can be compared directly (§4). Retire it only
+after the comparison passes the gate.
+
+**3.4 Config (`config.py` + `config/example_config.yaml`)** — add:
+- `paths.catgt_output` template.
+- `catgt:` block — enable flag, `apfilter`, `gblcar`/`loccar`, `gfix`, sync `-SY`/`-xd` word+bit,
+  `tshift`, `catgt_binary` / `runit` path, `tprime_binary` path.
+- `kilosort:` block — `do_CAR` (False when catgt enabled), `nblocks`, `batch_size`, `n_chan_bin`.
+
+**Files touched when implemented:** `pipeline.py` (+Stage.CATGT) · new `sorting/run_catgt.py` ·
+`sorting/run_kilosort4.py` · `sorting/extract_spikes.py` (w_nidq source only) · `config.py` +
+`config/example_config.yaml` · tests. (MATLAB `pipeline_KS4.m` mirror if the MATLAB path is kept in
+parity.)
+
+## 4. Validation recording + comparison
+
+**Recording:** Troopa, **days 251030 + 251031, 2025**, sequence task, SpikeGLX Neuropixels
+(modular probe; the proc-kilosort/proc-spikeinterface example data, e.g. `--day 251030 --rec 009
+--system M1_modularV1.1`). ROS-bag rig → the §2 fiducial/ROS bridge applies.
+*Projectdir path to confirm at run time* — candidates under `/cdz/pesaranlab/`:
+`Troopa_DBC_Hippocampus`, `TroopaHCDBCprobe`, `Troopa_Hippocampus_Ephys_Behave1`.
+
+**Comparison (later — this is the "run it" step):**
+1. Run **A** = current (raw→KS4) and **B** = CatGT→KS4 (`do_CAR=False`) on the same rec(s).
+2. Quality: unit yield (good/mua), isolation distance / L-ratio / ISI-violation distributions,
+   waveform SNR. The **`-tshift` payoff** = reduced near-channel template splitting / drift
+   misregistration. Confirm **no double-CAR** (noise-floor / amplitude check).
+3. **Timebase check (the primary (a) validation):** because both produce the *same* linear AP→NIDQ
+   map, compare the two `w_nidq` directly — CatGT+TPrime vs `procSpikeglxMetadata` — on intercept,
+   slope, and per-edge residuals, against the existing `timestamp_alignment_distance < 1e-3` gate.
+   The NIDQ→ROS fiducial bridge is unchanged, so **only the AP→NIDQ leg is under test**; if the two
+   maps agree within gate, trial-aligned rasters are unchanged in time and the substitution is safe.
+4. **Gate:** adopt CatGT-based as default only if quality ≥ current **and** timebase matches; keep
+   raw→KS4 as a config-toggle fallback.
+
+## 5. Risks / open items
+- ~~Exact CatGT + TPrime CLI syntax and binary availability~~ **RESOLVED (traced 2026-06-13):**
+  CatGT/TPrime are SpikeGLX Linux builds inside the geffenlab `as-nidq` Docker image
+  (`…/docker-data/anjali/…/opt/CatGT/CatGT-linux/` + `/opt/code/{catgt,tprime}.py`); exact production
+  command captured (§3.1). Run via the container or by extracting `CatGT-linux/`. Remaining: confirm
+  the bundled `libs/` resolve when run outside the container.
+- KS4 internal high-pass not fully disable-able → confirm double-filter is benign on CatGT output.
+- Execution: CatGT streams the `.ap.bin` (I/O-bound) → **NVMe-stage** the input for the run
+  (server-side `job-analysis` lever; the kilosort/CatGT disk-bound case).
+- Keep the MATLAB (`pipeline_KS4.m`) and Python paths in parity if both are maintained.
+
+## 6. References
+- `catgt` skill (analyze `.claude/skills/catgt/SKILL.md`) — CatGT levers + job-call generation +
+  recommended-path section.
+- `analyze/matlab/proc/procSpikeglxMetadata.m` — AP→NIDQ sync fit (the CatGT/TPrime-replaceable leg).
+- `analyze/matlab/proc/procAlignSourcesToRos.m` — NIDQ→ROS fiducial bridge (retained).
+- `mind_snag .../sorting/extract_spikes.py` / `extract_spikes.m` — the two-stage drift consumer.

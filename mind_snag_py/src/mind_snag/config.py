@@ -65,6 +65,50 @@ class IsolationConfig:
 
 
 @dataclass
+class CatgtConfig:
+    """SpikeGLX CatGT pre-sort stage (opt-in; default OFF — no behaviour change).
+
+    When ``enabled``, a Stage-0 CatGT pass conditions the raw .ap.bin (filter,
+    global demux/CAR, optional artifact-fix, phase-shift) and extracts sync edges
+    BEFORE Kilosort. KS4 must then NOT re-CAR (see KilosortConfig.do_CAR=False).
+
+    Levers mirror the geffenlab as-nidq production command; defaults match it
+    EXCEPT ``tshift`` (added here to close the multiplex phase-shift gap that
+    KS4 alone lacks). ``runit_path`` points at the SpikeGLX CatGT-linux launcher
+    (in-container default; override to an extracted copy). ``xd``/``xa`` are
+    RIG-SPECIFIC NIDQ maps and MUST be set for the target rig (the AD-mouse
+    default is wrong for Troopa) — empty means "do not extract sync".
+    """
+
+    enabled: bool = False
+    runit_path: str = "/opt/CatGT/CatGT-linux/runit.sh"
+    tprime_path: str = "/opt/TPrime/TPrime-linux/runit.sh"
+    apfilter: str = "butter,12,300,9000"
+    lffilter: str = "butter,12,1,500"
+    gblcar: bool = True
+    gfix: str = "0.4,0.1,0.02"   # "" to disable artifact fix
+    tshift: bool = True          # NOTE: added vs geffenlab recipe (closes phase-shift gap)
+    xd: str = ""                 # e.g. "1,0,13,6,500" — MUST set for the rig's sync/SY wiring
+    xa: str = ""                 # e.g. "1,0,0,0,0,0"
+    extra_flags: str = ""        # escape hatch for additional raw CatGT flags
+    dest_subdir: str = "catgt"   # output under {data_root}/{day}/{dest_subdir}/
+
+
+@dataclass
+class KilosortConfig:
+    """KS4 settings overrides (all optional; None = use KS4 DEFAULT_SETTINGS).
+
+    Set ``do_CAR=False`` when a CatGT pre-stage already global-CAR'd the data
+    (otherwise the sort double-CARs). ``nblocks`` controls non-rigid drift.
+    """
+
+    do_CAR: bool | None = None
+    nblocks: int | None = None
+    batch_size: int = 60000
+    n_chan_bin: int = 385
+
+
+@dataclass
 class MindSnagConfig:
     """Central configuration for the mind_snag pipeline.
 
@@ -83,6 +127,8 @@ class MindSnagConfig:
     stitching: StitchingConfig = field(default_factory=StitchingConfig)
     raster: RasterConfig = field(default_factory=RasterConfig)
     isolation: IsolationConfig = field(default_factory=IsolationConfig)
+    catgt: CatgtConfig = field(default_factory=CatgtConfig)
+    kilosort: KilosortConfig = field(default_factory=KilosortConfig)
 
     def __post_init__(self) -> None:
         self.data_root = Path(self.data_root)
@@ -104,6 +150,10 @@ class MindSnagConfig:
             self.raster = RasterConfig(**raster_dict)
         if isinstance(self.isolation, dict):
             self.isolation = IsolationConfig(**self.isolation)
+        if isinstance(self.catgt, dict):
+            self.catgt = CatgtConfig(**self.catgt)
+        if isinstance(self.kilosort, dict):
+            self.kilosort = KilosortConfig(**self.kilosort)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> MindSnagConfig:

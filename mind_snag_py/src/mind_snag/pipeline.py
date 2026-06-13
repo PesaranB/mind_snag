@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 class Stage(str, Enum):
     """Pipeline stages."""
 
+    CATGT = "catgt"          # Stage 0: SpikeGLX pre-sort conditioning (opt-in; no-op unless cfg.catgt.enabled)
     KILOSORT = "kilosort"
     EXTRACT = "extract"
     ISOLATION = "isolation"
@@ -75,6 +76,13 @@ class Pipeline:
         logger.info("Stages: %s", " -> ".join(s.value for s in ALL_STAGES if s in active_stages))
         logger.info("Data root: %s", self.cfg.data_root)
         logger.info("")
+
+        # Stage 0: CatGT pre-sort conditioning (opt-in; no-op unless cfg.catgt.enabled)
+        if Stage.CATGT in active_stages and self.cfg.catgt.enabled:
+            logger.info("--- Stage 0: CatGT pre-sort conditioning ---")
+            from mind_snag.sorting.run_catgt import run_catgt
+            run_catgt(self.cfg, day, recs, tower, np_num, grouped)
+            logger.info("--- CatGT complete ---")
 
         # Stage 1: Kilosort4
         if Stage.KILOSORT in active_stages:
