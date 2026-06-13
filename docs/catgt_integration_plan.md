@@ -141,3 +141,35 @@ parity.)
 - `analyze/matlab/proc/procSpikeglxMetadata.m` — AP→NIDQ sync fit (the CatGT/TPrime-replaceable leg).
 - `analyze/matlab/proc/procAlignSourcesToRos.m` — NIDQ→ROS fiducial bridge (retained).
 - `mind_snag .../sorting/extract_spikes.py` / `extract_spikes.m` — the two-stage drift consumer.
+
+---
+
+## 7. Validation results — first run (2026-06-13, Troopa 251031 rec005, single-rec)
+
+Ran on cortex: CatGT (overlay binary, runs on host) → KS4 4.1.5 (gemini_analyze env,
+probe from tcat meta via SpikeInterface, settings n_chan_bin=385/nblocks=1/Th 9/8).
+
+**CatGT stage (works):** conditioned 6.7 GB `tcat.imec0.ap.bin` in ~2.5 min; `gfix`
+0.003 edits/s (clean); extracted imec SY (`ap.xd_384`, 290 edges) + NIDQ analog sync
+(`nidq.xa_1_500`, 290 edges). **AP→NIDQ fit (option a):** slope 0.99999343 (−6.6 ppm),
+intercept −21 µs, max residual **0.029 ms** — well under the 1 ms gate.
+
+**A (raw → KS4 4.1.5): FAILED** — 0 spikes detected (TruncatedSVD on empty in
+`extract_wPCA_wTEMP`), after preprocessing+drift. KS4 4.1.5 has no built-in CAR, so
+raw NP (multiplex-uncorrected, no CAR) was unsortable.
+
+**B (CatGT → KS4 4.1.5): SUCCEEDED** — 76 clusters (6 good, 70 mua), 8231 spikes over
+~290 s. Good units: ContamPct median 0.00 % (clean), amplitude median 8.5, FR median
+0.81 Hz. (Low yield — rec005 is a quiet recording; absolute counts aren't the point.)
+
+**Finding:** with identical probe+settings, CatGT's `-tshift` + `-gblcar` were
+*necessary* for KS4 4.1.5 to sort this rec; raw failed. This ties to the do_CAR
+discovery — KS4 4.1.x dropped built-in CAR, so external conditioning (CatGT, or an SI
+CMR pre-step) matters more than on KS4 ≤4.0.
+
+**Caveats / next:** (1) one quiet rec — repeat on a higher-yield rec (e.g. rec003) to
+confirm the pattern isn't marginal-SNR-specific; (2) reconcile with Betty's working
+raw→KS4 — likely an older KS4 (≤4.0, do_CAR on); on KS4 4.1.5 the raw path needs CAR;
+(3) no quality delta yet on a rec where BOTH succeed (A failed) — needs an older-KS4 raw
+arm or a richer rec for an isolation/yield comparison. Artifacts:
+`/vol/cortex/nvme-scratch/pesaranlab/bijan_troopa/catgt_test/251031/{catgt_rec005_g0,ks4_rec005_catgt,ks4_rec005_raw}`.
