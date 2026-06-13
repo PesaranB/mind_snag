@@ -102,11 +102,13 @@ class CatgtConfig:
 class KilosortConfig:
     """KS4 settings overrides (all optional; None = use KS4 DEFAULT_SETTINGS).
 
-    Set ``do_CAR=False`` when a CatGT pre-stage already global-CAR'd the data
-    (otherwise the sort double-CARs). ``nblocks`` controls non-rigid drift.
+    ``nblocks`` controls non-rigid drift (1 = rigid/NP default). ``do_CAR`` only
+    applies to OLDER KS4 (≤4.0); KS4 4.1.x REMOVED it and raises on an unrecognized
+    key, so run_kilosort4 skips it there. With CatGT enabled the chain is CatGT
+    gblcar → KS4 whitening (the lab's calib harness does exactly this, no do_CAR).
     """
 
-    do_CAR: bool | None = None
+    do_CAR: bool | None = None   # only honored by KS4 ≤4.0; skipped on 4.1.x (no such key)
     nblocks: int | None = None
     batch_size: int = 60000
     n_chan_bin: int = 385

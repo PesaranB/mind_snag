@@ -38,7 +38,8 @@ isolation:
 
 # CatGT pre-sort conditioning (SpikeGLX). OFF by default — when enabled=false this
 # whole block is a no-op and the pipeline behaves exactly as before. When enabled,
-# Stage 0 runs CatGT before Kilosort and KS4 must NOT re-CAR (set kilosort.do_CAR=false).
+# Stage 0 runs CatGT (gblcar) before Kilosort; KS4 4.1.x has no do_CAR toggle, so the
+# chain is CatGT gblcar -> KS4 whitening (matches the lab's calib harness).
 catgt:
   enabled: false
   # SpikeGLX CatGT-linux launcher. In-container default; override to an extracted copy.
@@ -61,7 +62,7 @@ catgt:
 
 # KS4 setting overrides (null = use Kilosort DEFAULT_SETTINGS).
 kilosort:
-  do_CAR: null      # set false when catgt.enabled (CatGT already CAR'd) to avoid double-CAR
-  nblocks: null     # non-rigid drift blocks; null = KS4 default
+  do_CAR: null      # only honored by KS4 <=4.0; KS4 4.1.x has no do_CAR (skipped). CatGT gblcar handles CAR.
+  nblocks: 1        # non-rigid drift blocks (1 = rigid/NP; lab calib harness uses 1)
   batch_size: 60000
   n_chan_bin: 385

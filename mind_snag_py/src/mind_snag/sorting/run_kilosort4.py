@@ -235,18 +235,20 @@ def _run_ks4_api(
     settings["results_dir"] = str(results_dir)
     settings["n_chan_bin"] = cfg.kilosort.n_chan_bin
     settings["batch_size"] = cfg.kilosort.batch_size
-    # Optional KS4 overrides (None = keep KS4 default). When a CatGT pre-stage
-    # already global-CAR'd the data, set cfg.kilosort.do_CAR=False to avoid
-    # double-CAR (the CatGT-mode check below warns if it's left on).
-    if cfg.kilosort.do_CAR is not None:
-        settings["do_CAR"] = cfg.kilosort.do_CAR
-    if cfg.kilosort.nblocks is not None:
-        settings["nblocks"] = cfg.kilosort.nblocks
-    if cfg.catgt.enabled and settings.get("do_CAR", True):
-        logger.warning(
-            "CatGT pre-stage is enabled but KS4 do_CAR is still True — this "
-            "double-CARs. Set cfg.kilosort.do_CAR=False for CatGT-conditioned input."
-        )
+    # Optional KS4 overrides (None = keep KS4 default). Apply only keys THIS KS4
+    # version recognizes: KS4 4.1.x removed `do_CAR` (passing it raises
+    # "Unrecognized settings"). There the chain is CatGT gblcar + KS4 whitening —
+    # no separate CAR toggle to disable, so the override is simply skipped.
+    for key, val in (("do_CAR", cfg.kilosort.do_CAR), ("nblocks", cfg.kilosort.nblocks)):
+        if val is None:
+            continue
+        if key in settings:
+            settings[key] = val
+        else:
+            logger.info(
+                "KS4 (this version) has no '%s' setting; skipping. "
+                "(KS4 4.1.x dropped do_CAR — CatGT gblcar handles CAR.)", key,
+            )
 
     logger.info("Starting Kilosort4...")
     run_kilosort(
