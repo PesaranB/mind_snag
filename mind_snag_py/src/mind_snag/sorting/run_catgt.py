@@ -77,22 +77,35 @@ def supply_ap_nidq_weights(
     # imec SY edges (digital, ch384). NIDQ/OneBox sync may be digital (xd) OR analog
     # (xa) depending on the rig — Troopa's is analog (NIDQ analog ch1), geffenlab's
     # is digital (OneBox). Glob both.
-    ap_edges = sorted(cg_dir.glob("*.ap.xd_*.txt"))
-    ni_edges = []
+    ap_files = sorted(cg_dir.glob("*.ap.xd_*.txt"))
+    ni_files = []
     for pat in ("*.nidq.xa_*.txt", "*.nidq.xd_*.txt", "*.obx.xa_*.txt", "*.obx.xd_*.txt"):
-        ni_edges = sorted(cg_dir.parent.rglob(pat))
-        if ni_edges:
+        ni_files = sorted(cg_dir.parent.rglob(pat))
+        if ni_files:
             break
-    if not ap_edges or not ni_edges:
+    if not ap_files or not ni_files:
         logger.warning(
             "CatGT sync-edge files not found (ap=%s, nidq=%s); cannot supply "
             "AP->NIDQ weights. extract_spikes will fall back to ap_meta.",
-            bool(ap_edges), bool(ni_edges),
+            bool(ap_files), bool(ni_files),
         )
         return None
 
-    t_ap = np.loadtxt(ap_edges[0]).ravel()
-    t_ni = np.loadtxt(ni_edges[0]).ravel()
+    # CatGT may emit several xa/xd files (e.g. an empty strict-duration one plus the
+    # auto sync). Pick the file with the MOST edges on each side.
+    def _most_edges(files):
+        best, best_n = None, -1
+        for f in files:
+            try:
+                a = np.loadtxt(f).ravel()
+            except Exception:
+                a = np.array([])
+            if a.size > best_n:
+                best, best_n = a, a.size
+        return best if best is not None else np.array([])
+
+    t_ap = _most_edges(ap_files)
+    t_ni = _most_edges(ni_files)
     n = min(t_ap.size, t_ni.size)
     if n < 2:
         logger.warning("Too few matched sync edges (%d) to fit AP->NIDQ weights.", n)
