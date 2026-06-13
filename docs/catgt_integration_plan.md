@@ -78,7 +78,9 @@ Add a paired **TPrime** call (`tprime.py` pattern) to fit AP→NIDQ from the ext
 
 **3.2 Stage 1 `run_kilosort4.py`** — correctness-critical:
 - Repoint KS4 `input_data` at `catgt_<run>/`'s `.ap.bin` (new `paths.catgt_output`).
-- **`settings["do_CAR"] = False`** — CatGT already global-CAR'd; leaving True double-CARs.
+- **do_CAR is version-dependent:** KS4 ≤4.0 → set `do_CAR=False` (CatGT already CAR'd). **KS4 4.1.x
+  (verified 4.1.5) has NO do_CAR** — passing it raises "Unrecognized settings"; chain is CatGT gblcar
+  → KS4 whitening. `run_kilosort4` applies do_CAR only if KS4 recognizes the key.
 - Don't re-band-limit (CatGT did `-apfilter` + `-tshift`); keep KS4 whitening + drift (`nblocks`).
   KS4's internal high-pass is benign on already-filtered data — **confirm** in validation.
 - Make these **config-driven** (new `kilosort:` block) so CatGT-vs-raw is a toggle, not a hardcode.
@@ -110,7 +112,7 @@ parity.)
 `Troopa_DBC_Hippocampus`, `TroopaHCDBCprobe`, `Troopa_Hippocampus_Ephys_Behave1`.
 
 **Comparison (later — this is the "run it" step):**
-1. Run **A** = current (raw→KS4) and **B** = CatGT→KS4 (`do_CAR=False`) on the same rec(s).
+1. Run **A** = current (raw→KS4) and **B** = CatGT→KS4 (KS4 4.1.x, no do_CAR; CatGT gblcar) on the same rec(s).
 2. Quality: unit yield (good/mua), isolation distance / L-ratio / ISI-violation distributions,
    waveform SNR. The **`-tshift` payoff** = reduced near-channel template splitting / drift
    misregistration. Confirm **no double-CAR** (noise-floor / amplitude check).
