@@ -250,10 +250,41 @@ def _run_ks4_api(
                 "(KS4 4.1.x dropped do_CAR — CatGT gblcar handles CAR.)", key,
             )
 
+    # Probe: KS4 requires one (it raises "no probe_name or probe_path provided" if
+    # absent). The Python port previously passed none — sorting only worked via the
+    # KS4 GUI. Derive the probe from the SpikeGLX .ap.meta next to the data.
+    probe = _probe_from_meta(input_data, cfg.kilosort.n_chan_bin)
+
     logger.info("Starting Kilosort4...")
     run_kilosort(
         settings=settings,
+        probe=probe,
         filename=str(input_data),
         results_dir=results_dir,
     )
     logger.info("Kilosort4 completed successfully.")
+
+
+def _probe_from_meta(input_data: Path, n_chan_bin: int) -> dict:
+    """Build a KS4 probe dict from the SpikeGLX .ap.meta beside the data.
+
+    Uses probeinterface.read_spikeglx (the standard SpikeGLX→probe path). KS4 only
+    uses relative channel geometry, so any absolute offset is immaterial. Raises if
+    no meta is found (better than KS4's opaque probe error).
+    """
+    metas = sorted(input_data.parent.glob("*.ap.meta"))
+    if not metas:
+        raise FileNotFoundError(
+            f"No .ap.meta next to {input_data} to build the KS4 probe from."
+        )
+    from probeinterface import read_spikeglx
+    pr = read_spikeglx(metas[0])
+    pos = np.asarray(pr.contact_positions, dtype="float32")
+    dev = np.asarray(pr.device_channel_indices, dtype="int32")
+    logger.info("Probe from %s: %d contacts, y[%g,%g]",
+                metas[0].name, pos.shape[0], pos[:, 1].min(), pos[:, 1].max())
+    return {
+        "xc": pos[:, 0], "yc": pos[:, 1],
+        "kcoords": np.zeros(pos.shape[0], dtype="float32"),
+        "chanMap": dev, "n_chan": n_chan_bin,
+    }
