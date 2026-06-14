@@ -234,6 +234,13 @@ whitening_range=32, dminx=32, Th_single_ch=6):
 | A raw → KS4 4.0.22 do_CAR=True | **50** | 130 | 1.40M |
 | B CatGT → KS4 4.0.22 do_CAR=False | 47 | — | 2.10M |
 
+> ⚠ **RETRACTED (see §7d):** arm B here was **double-CAR'd**. `run_ks4_cmp22.py`
+> set `do_CAR` *inside the settings dict*, but `do_CAR` is a `run_kilosort()`
+> *kwarg* in KS4 4.0.x — so it was a silent no-op and KS4 CAR'd on top of CatGT
+> gblcar (its log shows `do_CAR: True`). The "50 vs 47 ≈ neutral" claim is invalid.
+> This is the SAME bug fixed in the mind_snag pipeline (`67930c6`). The valid
+> single-CAR CatGT comparison is the mind_snag pair in §7d.
+
 Arm A reproduces Betty's production (50 good) → baseline validated. CatGT ≈ **neutral**
 on curated good units (47 vs 50); the extra ~0.7M spikes classify mostly as mua.
 
@@ -273,3 +280,51 @@ Also confirmed the **Troopa NIDQ analog sync** is a 1 Hz square wave (~500 ms hi
 452 edges) ↔ NIDQ (`xa_1_500`, 452 edges) align within ~10–40 µs → clean linear AP→NIDQ
 fit. Artifacts: `ms_run/251031/{catgt,spikeglx_data/.../group003_KS4{,_nocatgt}}`,
 `catgt_test/run_ks4_cmp22.py`.
+
+### 7d. Curated-layer comparison (auto_curate UnitIso) + threshold isolation (2026-06-14)
+
+§7c counted Kilosort's `cluster_KSLabel.tsv` ("good"), which is a contamination
+heuristic that moves directly with the detection thresholds — the wrong layer for
+"how many units did we get." mind_snag's actual verdict is `SortData.UnitIso` from
+`auto_curate` (L-ratio vs noise + same-channel neighbors, temporal-consistency over
+100 s windows, ISI rate, responsiveness). That stage was a **stub in the Python
+port**, so it had never run in Python. It is now ported and **validated bit-for-bit
+against MATLAB** (Troopa 251031 rec003, 153 clusters: 0/153 Iso-decision mismatches,
+0 LR_pass% mismatches >1e-6, ISI_VR identical; both isolate 84/153). See commit
+`5c4b11c` and `mind_snag_py/tools/validate_auto_curate_*`.
+
+All arms below: KS4 4.0.22, rec003, **single CAR each** (raw→do_CAR=True via kwarg,
+or CatGT gblcar→do_CAR=False — the §7c/`67930c6` bug fixed), curated with the
+validated port (thresholds 0.2 / 0.2 / 0.6, window 100 s).
+
+| arm | probe | Th | CatGT | KS clusters | KSLabel good | **curated UnitIso** |
+|---|---|---|---|---|---|---|
+| no-CatGT      | 384 | 9/8  | no  | 153 | 104 | **84** |
+| +CatGT        | 384 | 9/8  | yes | 194 | 128 | **104** |
+| strict-Th raw | 384 | 10/5 | no  | 161 |  53 | **37** |
+| Betty strict  | 383 | 10/5 | no  | 152 |  50 | **35** |
+
+**Finding 1 — CatGT helps at the curated layer too** (default Th, single CAR, only
+CatGT differs): **84 → 104 curated (+24%)**, mirroring KSLabel (104 → 128, +23%). So
+the extra units CatGT's `-tshift`/`-gblcar` surface are not all junk — a real fraction
+pass the L-ratio + temporal-consistency + ISI gate. (auto_curate's same-channel
+neighbor L-ratio would *reject* mutual split-duplicates, so these are distinct.)
+
+**Finding 2 — curation does NOT collapse the threshold dependence.** Holding probe
+(384) + CAR + data constant and varying ONLY Th: Th 10/5 yields **~half** the curated
+units of Th 9/8 (37 vs 84), exactly as KSLabel does (53 vs 104). The earlier guess
+that curation would reconcile the 104-vs-50 KSLabel gap was **wrong** — it gives
+84-vs-37, an even starker ratio. The 384-probe strict run (37) ≈ Betty's 383-probe
+strict run (35), so the probe was never the driver; **it was the threshold all along.**
+Betty's production Th 10/5 is genuinely more conservative (~35–37 isolated units for
+this rec), not just labelling fewer as "good."
+
+**Interpretation for the CatGT question:** at a fixed operating point CatGT is net
+positive (+~24% curated). The dominant lever on absolute unit count, though, is the
+KS detection threshold, which `KilosortConfig` does not yet expose (only nblocks/
+batch_size/n_chan_bin/do_CAR) — so the mind_snag pipeline currently always sorts at
+KS default Th 9/8. Exposing Th_universal/Th_learned is the natural follow-up to make
+the pipeline reproduce Betty's strict operating point.
+
+Artifacts: `ac_val/` (no-CatGT, validation), `ac_val_catgt/`, `ac_val_strictTh_sameprobe/`,
+`ac_val_strict_{raw,catgt}/`; `tools/validate_auto_curate_*`.
