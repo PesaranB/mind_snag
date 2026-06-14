@@ -93,20 +93,21 @@ def supply_ap_nidq_weights(
         return None
 
     # CatGT may emit several xa/xd files (e.g. an empty strict-duration one plus the
-    # auto sync). Pick the file with the MOST edges on each side.
+    # auto sync). Pick the file with the MOST edges on each side; return its name too
+    # so the sidecar records the actual file used.
     def _most_edges(files):
-        best, best_n = None, -1
+        best, best_f, best_n = np.array([]), None, -1
         for f in files:
             try:
                 a = np.loadtxt(f).ravel()
             except Exception:
                 a = np.array([])
             if a.size > best_n:
-                best, best_n = a, a.size
-        return best if best is not None else np.array([])
+                best, best_f, best_n = a, f, a.size
+        return best, best_f
 
-    t_ap = _most_edges(ap_files)
-    t_ni = _most_edges(ni_files)
+    t_ap, ap_file = _most_edges(ap_files)
+    t_ni, ni_file = _most_edges(ni_files)
     n = min(t_ap.size, t_ni.size)
     if n < 2:
         logger.warning("Too few matched sync edges (%d) to fit AP->NIDQ weights.", n)
@@ -119,8 +120,8 @@ def supply_ap_nidq_weights(
         "nidq_drift_model_weights": w_nidq.tolist(),
         "n_sync_edges": int(n),
         "source": "catgt_sync_edges_linear_fit",
-        "ap_edge_file": ap_edges[0].name,
-        "nidq_edge_file": ni_edges[0].name,
+        "ap_edge_file": ap_file.name if ap_file else None,
+        "nidq_edge_file": ni_file.name if ni_file else None,
     }, indent=2))
     logger.info("Supplied AP->NIDQ weights %s from %d sync edges -> %s",
                 w_nidq.tolist(), n, sidecar)
