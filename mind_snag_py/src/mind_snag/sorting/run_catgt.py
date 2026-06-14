@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 from pathlib import Path
 
@@ -144,13 +145,14 @@ def build_catgt_command(
     cfg: MindSnagConfig, raw_dir: Path, run: str, gate: int, trigger: int,
     prb: int, dest: Path,
 ) -> list[str]:
-    """Construct the CatGT invocation: [runit_path, '<CatGT flag string>'].
+    """Construct the CatGT flag list (without the binary/`CatGT` token).
 
     Flag set mirrors the traced geffenlab recipe; toggled/parameterised by CatgtConfig.
+    Returned as args to be appended to the CatGT binary (run_catgt invokes the binary
+    directly with LD_LIBRARY_PATH rather than via runit.sh, which is brittle off-host).
     """
     c = cfg.catgt
     flags = [
-        "CatGT",
         f"-dir={raw_dir}",
         f"-run={run}",
         f"-g={gate}",
@@ -185,7 +187,7 @@ def build_catgt_command(
         flags.extend(c.extra_flags.split())
     flags.append(f"-dest={dest}")
     flags.append("-out_prb_fld")
-    return [c.runit_path, " ".join(flags)]
+    return flags
 
 
 def run_catgt(
@@ -211,12 +213,18 @@ def run_catgt(
             "cfg.catgt.xd for this rig's sync/SY wiring (see catgt_integration_plan.md)."
         )
 
-    runit = Path(cfg.catgt.runit_path)
-    if not runit.exists():
+    # cfg.catgt.runit_path points at .../CatGT-linux/runit.sh; we invoke the CatGT
+    # binary in that same dir DIRECTLY with LD_LIBRARY_PATH (runit.sh is brittle
+    # off-host — its loader/cwd assumptions give exit 127).
+    cgdir = Path(cfg.catgt.runit_path).parent
+    binary = cgdir / "CatGT"
+    if not binary.exists():
         raise FileNotFoundError(
-            f"CatGT runit.sh not found at {runit}. Point cfg.catgt.runit_path at the "
-            "SpikeGLX CatGT-linux launcher (geffenlab as-nidq image or an extracted copy)."
+            f"CatGT binary not found at {binary}. Point cfg.catgt.runit_path at the "
+            "SpikeGLX CatGT-linux launcher (its dir must contain the CatGT binary + links/)."
         )
+    env = {**os.environ, "LD_LIBRARY_PATH": f"{cgdir}/links:{cgdir}/libs:"
+           + os.environ.get("LD_LIBRARY_PATH", "")}
 
     raw_dir = cfg.data_root / day / "spikeglx_data"
     dest = cfg.data_root / day / cfg.catgt.dest_subdir
@@ -226,9 +234,10 @@ def run_catgt(
     prb = np_num - 1
     for rec in recs:
         run, gate = _resolve_run_gate(raw_dir, rec)
-        cmd = build_catgt_command(cfg, raw_dir, run, gate, 0, prb, dest)
+        flags = build_catgt_command(cfg, raw_dir, run, gate, 0, prb, dest)
+        cmd = [str(binary), *flags]
         logger.info("Running CatGT for rec %s: %s", rec, " ".join(cmd))
-        result = subprocess.run(cmd, check=False, cwd=str(dest))
+        result = subprocess.run(cmd, check=False, cwd=str(dest), env=env)
         if result.returncode != 0:
             raise RuntimeError(
                 f"CatGT exited with code {result.returncode} for rec {rec}. "
