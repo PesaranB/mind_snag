@@ -173,3 +173,24 @@ raw→KS4 — likely an older KS4 (≤4.0, do_CAR on); on KS4 4.1.5 the raw path
 (3) no quality delta yet on a rec where BOTH succeed (A failed) — needs an older-KS4 raw
 arm or a richer rec for an isolation/yield comparison. Artifacts:
 `/vol/cortex/nvme-scratch/pesaranlab/bijan_troopa/catgt_test/251031/{catgt_rec005_g0,ks4_rec005_catgt,ks4_rec005_raw}`.
+
+### 7a. CORRECTION (2026-06-13) — §7 sorting comparison was INVALID
+
+Checked what mind_snag actually does on this data *without* CatGT: Betty's existing
+`group005_KS4` (= rec005) — **KS4 4.0.22, do_CAR=True, 383 ch, NP1 geometry y∈[20,3840] µm
+→ 50 good + 130 mua, 1.45M spikes.** mind_snag sorts this rec **well** without CatGT.
+
+The §7 A/B run was therefore compromised and its conclusion is **retracted**:
+- Both my arms used a **wrong probe geometry** (SpikeInterface-derived: 384 ch, y∈[3840,7660] —
+  mislocated vs the correct y∈[20,3840]). That alone breaks KS4 detection.
+- And KS4 **4.1.5** (no do_CAR) vs Betty's **4.0.22** (do_CAR=True).
+- So "raw fails / CatGT necessary" was a probe+version artifact, NOT a data property. Even my
+  CatGT arm (8231 spikes / 6 good) was badly degraded vs Betty's 1.45M / 50 good.
+
+**Still valid:** the CatGT conditioning ran and the AP→NIDQ sync fit (0.029 ms residual) — those
+don't depend on the sort probe.
+
+**A valid comparison must:** match Betty's setup — KS4 **4.0.22**, do_CAR handling, and the **correct
+probe** (KS4's built-in / the meta-derived geometry mind_snag actually uses, NOT my SI probe) — for
+BOTH arms, with CatGT as the only difference. Until then, no claim about CatGT helping or hurting the
+sort is supported.
