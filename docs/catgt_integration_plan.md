@@ -381,3 +381,41 @@ with Betty's params would be the lab-standard confirmation. Tools:
 I also retract my earlier claim that "auto_curate's neighbor L-ratio rejects split
 duplicates" — it does not; the empirical CCG/cross-sort tests above are what establish
 the absence of over-splitting, not the L-ratio gate.
+
+### 7f. Mechanism: why "isolated under default Th, not under strict Th" — and the Th knob (2026-06-14)
+
+Follow-up to §7e (review question: how can spikes that fail curation under strict Th
+9/8... no, 10/5 ... pass under default 9/8?). Key facts, same raw rec003 / same 384-ch
+probe / do_CAR=True both / only Th differs:
+
+- **Total spikes: strict Th[10,5] = 1,467,365  vs  default Th[9,8] = 542,362 (2.7× MORE).**
+  "Strict" is a misnomer: Th = [Th_universal, Th_learned] are matched-filter DETECTION
+  thresholds (lower ⇒ more spikes). Betty's [10,5] raises the first-pass bar (10>9) but
+  drops the learned-template bar to 5 (≪ default 8) — net far more permissive ⇒ 2.7× spikes.
+
+- **auto_curate scores CLUSTERS, not spikes.** "Isolated" is a property of how KS grouped
+  the spikes + the (Th-dependent) PC-feature space, so the same neuron's spikes can pass
+  under one clustering and fail under another — no contradiction.
+
+- **Mapping default-isolated (84) → best strict cluster (chance-controlled containment):**
+  79/82 map to a coherent strict cluster; of those, 26 are also isolated in strict, **53
+  FAIL strict curation**. Of the 53: **40 have a strict cluster >1.5× larger** than the
+  default unit (permissive Th_learned absorbed extra/noise spikes), **40 fail ISI ≥0.2**
+  (contamination → refractory violations), **39 fail L-ratio**. 2 strict clusters outright
+  merge ≥2 default-isolated units. Example: default D22 (9,294 sp, passes) ↔ strictClu21
+  (24,052 sp, ISI_VR 0.223, fails) — the same core neuron plus ~15k contaminating spikes.
+
+**So the effect is the OPPOSITE of over-splitting.** Betty's [10,5] (low Th_learned)
+over-detects and contaminates clusters; the contamination drives ISI/L-ratio failures, so
+only 37 survive curation. Default [9,8] detects fewer, cleaner spikes ⇒ cleaner clusters ⇒
+84 survive. The 37→84 gap is strict UNDER-splitting/contaminating real neurons, not default
+over-splitting fake ones (§7e CCG/cross-sort already showed default isn't over-split).
+
+**Th discussion / recommendation.** Th is a precision/recall knob, and it is *coupled* with
+the curation thresholds (L-ratio 0.2 / ISI 0.2 / t-ratio 0.6) — they form one system. There
+is no universally-correct value; it is data/probe/region-dependent and should be **swept and
+validated against a contamination/duplicate metric** (bombcell/UnitMatch), not set by name.
+For THIS rec, [10,5] is a poor operating point for well-isolated single units (loses ~47
+real units to contamination). Caveat: one recording; do not generalize a lab default from it.
+Actionable: expose `Th_universal`/`Th_learned` in `KilosortConfig` (currently hardcoded to KS
+defaults) so Th becomes a validated, swept choice. Tool: `tools/assess_clustering_mechanism.py`.
