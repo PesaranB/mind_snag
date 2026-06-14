@@ -486,3 +486,10 @@ main lever). (3) The mapping intent→Th is now explicit and reproducible. Next:
 Th_universal/Th_learned in `KilosortConfig` so a chosen operating point is a config value,
 and (optional) confirm the winners with a bombcell contamination metric. Caveat: one
 recording; the *idealized cross-recording* universal setting is a separate, later search.
+
+**Refinement (40 pts, +Stage-3 half-steps).** Pareto frontier converged to
+[7.5,8.5](101,0.878) → [8,9](95,0.915) → [10,9.5](86,0.933) → [10,10](81,0.935). Final
+intent points: A population **[7.5,8.5]** (101 units); B biophysics **[10,10]** (purity
+0.935); C general (max N | purity≥0.92) **[10,9.5]** (86 units @ 0.933 — best practical
+high-purity point, +5 units over [10,10]). Yield peaks at Th_universal≈7.5 (lower didn't
+help). Betty [10,5] and KS default [9,8] still dominated. ~62 min total compute.
