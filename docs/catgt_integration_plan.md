@@ -328,3 +328,56 @@ the pipeline reproduce Betty's strict operating point.
 
 Artifacts: `ac_val/` (no-CatGT, validation), `ac_val_catgt/`, `ac_val_strictTh_sameprobe/`,
 `ac_val_strict_{raw,catgt}/`; `tools/validate_auto_curate_*`.
+
+### 7e. Over-split assessment — are the extra default-Th units split fragments? (2026-06-14)
+
+Hypothesis (raised in review): the +CatGT default-Th sort's 104 curated units (and
+no-CatGT's 84) might be over-split fragments of fewer real neurons that Betty's strict
+Th 10/5 (37) avoids. NB: auto_curate canNOT rule this out by itself — its L-ratio is a
+feature-space separation test and over-split fragments are usually feature-separable
+(that's why KS split them); auto_curate has no CCG/merge step. So tested directly.
+
+**Test 1 — within-sort cross-correlogram refractory dip** (the over-split signature:
+two fragments of one neuron share a refractory hole at 0-lag). Candidate same-neuron
+pairs = template similarity + peak-channel proximity; flag a pair if its cross-CCG
+refractory region (±1.5 ms) is a deep dip vs the 6–25 ms shoulder.
+
+| sort | isolated | candidate pairs (sim>0.5,<60µm) | median CCG contam | CCG-dip pairs (loosest sweep) | drift-suspects |
+|---|---|---|---|---|---|
+| +CatGT Th9/8 | 104 | 25 | **0.92** | 1 (≤5 at sim>0.2/150µm) | 0 |
+| no-CatGT Th9/8 | 84 | 21 | **0.90** | 0 (≤5 loosest) | 0 |
+| strict Th10/5 | 37 | 7 | **0.93** | 0 | 0 |
+
+Median contamination ≈ 0.9 means the typical high-similarity, nearby pair has a **flat**
+cross-CCG — independent neurons with a normal refractory relationship, NOT splits (which
+pile at contam≈0). At most ~5 genuine over-split pairs in the 104 → ~99 progenitors;
+nowhere near 37. drift-suspects (high-sim pairs with low temporal overlap) = 0 — and
+auto_curate's temporal-consistency gate (≥60 % of 100 s windows) already filters
+drift-fragments upstream. Figure: `/cdz/pesaranlab/agents/tmp/plots/oversplit_catgt_ccg.png`.
+
+**Test 2 — cross-sort spike-train matching** (default-Th 84 vs strict-Th 37, SAME raw
+rec003, identical clock). Over-split predicts each strict "progenitor" maps to ≥2
+default units (containment: most of a default unit's spikes fall inside one strict unit).
+
+- strict units containing ≥2 default units (= default over-split): **0** (at containment 0.5 AND 0.7).
+- default units that are a subset of some strict ISOLATED unit: 26/82.
+- default units with NO strict isolated counterpart: 56/82.
+- BUT all 82 default units' spikes are present *somewhere* in the strict sort (median
+  100 % detected) — so strict **detected the same spikes**, it just clustered/classified
+  ~56 of those neurons as MUA (failed strict's own auto_curate), rather than merging them.
+
+**Verdict.** The over-split hypothesis is **not supported**. By the refractory-CCG
+criterion the default units are distinct neurons (≤~5% show any split signature), and no
+strict progenitor is fragmented into multiple default units. The 37 → 84/104 gap is a
+**detection/classification (recall) difference**, not split-vs-merged: strict Th 10/5
+detects the same spikes but its clustering yields poorer-isolated clusters for ~56
+neurons, which then fail curation. Betty's strict settings buy **precision** (fewer,
+higher-confidence units), not over-split avoidance — for this rec there is little
+over-splitting to avoid. (Caveats: refractory+containment are the standard over-split
+tests but not infallible; a dedicated bombcell/UnitMatch duplicate pass or KS4 auto-merge
+with Betty's params would be the lab-standard confirmation. Tools:
+`mind_snag_py/tools/assess_oversplit_{ccg,crosssort}.py`.)
+
+I also retract my earlier claim that "auto_curate's neighbor L-ratio rejects split
+duplicates" — it does not; the empirical CCG/cross-sort tests above are what establish
+the absence of over-splitting, not the L-ratio gate.
