@@ -566,3 +566,40 @@ work wants higher Th_learned (~9–10); the exact purity corner is mildly record
 Caveat: one day, n=2 rich recordings; rec005 should be flagged dead/excluded. Tools:
 `tools/th_search/{worker_multi,driver_multi}.py`. Figure:
 `/cdz/pesaranlab/agents/tmp/plots/th_search_multirec.png`.
+
+### 7k. Reconciliation with Betty's canonical mind_snag (2026-06-14)
+
+Betty pointed to the canonical mind_snag:
+`/bdz/pesaranlab/Troopa_Behavior_Ephys_Hexa/matlab/mfiles/betty/Kilosort4_Test_Gemini/mind_snag`
+(its own .git, updated today; has both matlab/ and python/, **incl. an existing
+`python/src/mind_snag/curation/auto_curate.py`**). This repo (`/cdz/.../mind_snag`,
+GitHub PesaranB/mind_snag, branch catgt-integration) is a separate clone; the
+`auto_curate.m`/`compute_isolation.m` I validated against here were **untracked working-tree
+variants**, not Betty's canonical.
+
+**Differences found (all harness/signature, not science):**
+- Signatures: canonical `compute_isolation(ks_dir,output_dir,cfg)` / `auto_curate(output_dir,cfg)`
+  vs this clone's `(cfg,day,rec,tower,np,grouped)` refactor. Path-construction only.
+- `compute_isolation` **isolation math is identical** (loadKSdir → max_site/min_site → Unit/Noise
+  PC features → SortData; the 415-line diff is all signature/path).
+- `auto_curate`: canonical is **2-criteria** (L-ratio+temporal-consistency, ISI). This clone added
+  a **3rd criterion (responsiveness + CluWf validity)**. That criterion was **inert** in every run
+  here (no behavioral rasters loaded → `Resp=1` for all 153 clusters, confirmed in logs).
+- Curation thresholds identical (0.2/0.2/0.6, window 100 s); same Mahalanobis L-ratio + same
+  neighbor set (clusters sharing peak channel). Betty's canonical Python `auto_curate` has NO
+  raster/responsive/CluWf reference — confirming 2-criteria.
+
+**Consequence: all results in §7d–§7j are unaffected.** Because the only delta (responsiveness)
+never fired and the isolation math + L-ratio/ISI criteria + thresholds are identical, my curated
+counts (84/153 on rec003, the Th Pareto, "[10,5] dominated everywhere") equal what Betty's
+canonical 2-criteria curation produces. My exact MATLAB validation (0/153) was against the
+3-criteria clone, which equals canonical here precisely because responsiveness was inert.
+
+**Action items (for the user/Betty to direct):** (1) the canonical source-of-truth is Betty's
+repo — my Th-config exposure (`Th_universal`/`Th_learned`), the CatGT stage, and the
+`tools/th_search/` harness should be contributed there (or her repo reconciled with GitHub
+PesaranB/mind_snag) rather than living only on this unpushed branch; (2) align the `auto_curate`
+variant — either keep canonical 2-criteria or make the responsiveness criterion an explicit opt-in
+(it changes nothing without rasters but would diverge once rasters are present). Optional
+belt-and-suspenders: run Betty's canonical python pipeline end-to-end on rec003 to re-confirm 84
+(equivalence already established by code, so this only adds a redundant empirical check).
