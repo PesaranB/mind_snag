@@ -532,3 +532,37 @@ partly bombcell's mouse-tuned somatic criteria on NHP thalamic waveforms (cf. §
 theme) rather than true axonal units — would need waveform inspection / NHP-tuned bombcell
 params to disentangle. Figure: `/cdz/pesaranlab/agents/tmp/plots/bombcell_crosstab.png`.
 Tool: `tools/th_search/bombcell_run.py`.
+
+### 7j. Cross-recording generalization (251031 distinct runs, 2026-06-14)
+
+Ran the same broad-grid Th protocol (14 pts each, KS4 4.0.22 do_CAR=True 384-probe →
+isolation → auto_curate) on the 4 other distinct runs on 251031 (cortex, M1), to test
+whether the rec003 operating points generalize. Durations: rec001 301s, rec002 402s,
+rec003 452s, rec004 312s, rec005 290s. 56 sorts, ~53 min on 3 GPUs.
+
+| rec | [7,8] | [8,8] | [9,8] default | [9,9] | [10,5] Betty | [10,9] | max yield |
+|---|---|---|---|---|---|---|---|
+| 001 | 9 | 2 | 0 | 0 | 0 | 1 | 9 @[7,8] |
+| 002 | 10 | 7 | 5 | 4 | 1 | 4 | 10 @[7,8] |
+| 003 | 94 | 99 | 84 | 85 | 37 | 83 | 101 @[7.5,8.5] |
+| 004 | 82 | 98 | 92 | 94 | 30 | 79 | 98 @[8,8] |
+| 005 | — DEAD: KS4 found ~0 spikes at all Th (n_samples<n_clusters) — no sortable units — |
+
+**What generalizes (relative structure):**
+- **Yield optimum is the low-Th_universal / Th_learned≈8 corner (~[7–8, 8]) in EVERY recording
+  with units** (001/002 [7,8]; 003 [7.5,8.5]; 004 [8,8]). [8,8] wins on the rich recs (003:99,
+  004:98); [7,8] edges it on the near-empty ones (where yield is moot).
+- **Betty's [10,5] is dominated / worst in EVERY recording** (001:0, 002:1, 003:37, 004:30) —
+  the most robust cross-recording finding. **default [9,8] is also dominated everywhere.**
+
+**What does NOT generalize (absolute yield):** the recordings are wildly heterogeneous —
+rec003/004 rich (98–101 units), rec001/002 near-empty (≤10), rec005 dead (0). A single Th
+gives 0–100 units depending on recording; only the *best Th* is consistent.
+
+**Idealized universal setting for this day** (anchored by the two rich recs, which agree):
+**~[8, 8]** for a yield-oriented universal default — it's the yield optimum on rec003 (99) and
+rec004 (98), and clearly beats both the production [10,5] and KS default [9,8]. Purity-oriented
+work wants higher Th_learned (~9–10); the exact purity corner is mildly recording-dependent.
+Caveat: one day, n=2 rich recordings; rec005 should be flagged dead/excluded. Tools:
+`tools/th_search/{worker_multi,driver_multi}.py`. Figure:
+`/cdz/pesaranlab/agents/tmp/plots/th_search_multirec.png`.
