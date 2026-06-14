@@ -452,3 +452,37 @@ threshold. Combined with §7f, the [10,5] setting's actual effect here was conta
 under-split, not template-mismatch protection. Tool: `tools/assess_universal_templates.py`.
 Caveat: shipped-vs-data-derived shapes could not be directly compared (file 404); the
 conclusion rests on (a) data-derived is what's used, (b) it fits NHP waveforms well.
+
+### 7h. Intent-driven Th operating-point search on rec003 (2026-06-14)
+
+Per the §7g finding (universal-template concern unfounded ⇒ Th should be chosen by what
+makes good units on THIS recording), ran an intent-driven Th search: 27 operating points
+(KS4 4.0.22, raw rec003, 384-probe, do_CAR=True, Th_universal×Th_learned grid) → isolation
+→ auto_curate → per-unit purity p=(1−isi_vr/0.2)·(lr_pass/100). Broad grid (15 pts, 23 min)
++ fine search around candidates (12 pts, 18 min), 3 GPUs. Tools: `tools/th_search/`.
+
+Three intents, three objectives, three **distinct Pareto-optimal** operating points:
+
+| intent | objective | **best Th** | N isolated | mean purity | pristine |
+|---|---|---|---|---|---|
+| **A population / decoding** | max N isolated | **[7.5, 8.5]** | **101** | 0.878 | 70 |
+| **C general-purpose** | max N s.t. purity ≥ 0.91 | **[8, 9]** | 95 | 0.915 | 70 |
+| **B single-unit biophysics** | max mean purity | **[10, 10]** | 81 | **0.935** | 66 |
+
+Pareto frontier (non-dominated): [7.5,8.5] → [8,9] → [9,10] → [10,10]. The search optimizes
+effectively to each intent and the three winners are genuinely separated along the
+yield↔purity tradeoff. Figure: `/cdz/pesaranlab/agents/tmp/plots/th_search_pareto.png`.
+
+**Both the lab's production setting and KS defaults are DOMINATED (off the frontier):**
+- Betty production **[10,5]: N=37, purity 0.746** — far inside; worst region (low Th_learned
+  contaminates, §7f). Strictly beaten on both axes by every frontier point.
+- KS default **[9,8]: N=84, purity 0.848** — also dominated (e.g. [8,9] gives 95 units AND
+  higher purity 0.915).
+
+**Takeaways.** (1) On this recording, no single Th is "correct" — but a *defensible* point
+exists for each analysis intent, and the search finds it. (2) [10,5] is a poor operating
+point for all three intents; the contamination knob is Th_learned (raising it 5→8–10 is the
+main lever). (3) The mapping intent→Th is now explicit and reproducible. Next: expose
+Th_universal/Th_learned in `KilosortConfig` so a chosen operating point is a config value,
+and (optional) confirm the winners with a bombcell contamination metric. Caveat: one
+recording; the *idealized cross-recording* universal setting is a separate, later search.
