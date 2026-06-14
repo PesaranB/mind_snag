@@ -217,3 +217,59 @@ A meaningful CatGT test must run on **KS4 4.0.22** (the version that sorts this 
 Next: install KS4 4.0.22, rerun A (raw, do_CAR=True) vs B (CatGT, do_CAR=False) with
 Betty's probe/settings — only then is the CatGT effect isolatable on a healthy baseline.
 Artifacts: ks4_rec005_{raw_v2,catgt_v2}.
+
+### 7c. DEFINITIVE comparison (2026-06-13) — KS4 4.0.22, healthy baseline, two threshold regimes
+
+Installed KS4 **4.0.22** (Betty's version) in `ks4022_venv` and ran on **rec003_g4** —
+Betty's actual 50-good production rec (rec005 was a quiet rec; the §7/§7b baseline
+mismatch). Two independent comparisons, each holding KS4 version + probe + settings
+constant and varying **only** CatGT (raw→do_CAR=True vs tcat→do_CAR=False, so each arm
+is CAR'd exactly once):
+
+**(i) Hand-rolled, Betty's strict settings** (probe 383 ch y[20,3840], Th 10/5,
+whitening_range=32, dminx=32, Th_single_ch=6):
+
+| arm | good | mua | spikes |
+|---|---|---|---|
+| A raw → KS4 4.0.22 do_CAR=True | **50** | 130 | 1.40M |
+| B CatGT → KS4 4.0.22 do_CAR=False | 47 | — | 2.10M |
+
+Arm A reproduces Betty's production (50 good) → baseline validated. CatGT ≈ **neutral**
+on curated good units (47 vs 50); the extra ~0.7M spikes classify mostly as mua.
+
+**(ii) mind_snag pipeline, default settings** (probeinterface probe 384 ch y[0,3820],
+KS4 default Th 9/8, nblocks=5):
+
+| arm | good | mua | spikes |
+|---|---|---|---|
+| A no-CatGT raw → KS4 do_CAR=True | 104 | 49 | 542k |
+| B +CatGT tcat → KS4 do_CAR=False | **128** | 66 | 669k |
+
+Under permissive Th 9/8, CatGT **helps**: +23 % good units (128 vs 104) and +23 % spikes.
+The `-tshift` multiplex phase-correction (which KS4 has no equivalent for) + cleaner
+`-apfilter`/`-gblcar` recover marginal units that strict thresholds (regime i) would
+reject anyway.
+
+**Conclusion (settled):** CatGT is **not harmful and modestly helpful**, with the size of
+the benefit set by the isolation thresholds — neutral on strict-threshold curated good
+units, +~20 % yield under permissive defaults. It is **not** the dramatic "raw fails
+without CatGT" effect §7 reported (that was a KS4-4.1.5 + wrong-probe artifact, retracted
+in §7a/§7b). The real value of this exercise was driving mind_snag end-to-end for the
+first time, which surfaced + fixed three genuine pipeline bugs (below).
+
+**Bugs found & fixed by running mind_snag for real** (branch `catgt-integration`):
+1. `run_kilosort4` passed **no probe** to KS4 → "no probe_name/probe_path" error; the
+   Python port only ever worked via the KS4 GUI. Added `_probe_from_meta`
+   (probeinterface.read_spikeglx from the `.ap.meta`). (`f968b14`)
+2. `do_CAR` override was a **silent no-op** — it's a `run_kilosort()` *kwarg* (default
+   True) in KS4 4.0.x, not a settings-dict key, so `settings['do_CAR']=False` never took
+   and the tcat got **double-CAR'd**. Now passed as a version-gated kwarg (KS4 4.1.x
+   removed it). (`67930c6`, superseding the wrong `key in settings` guard `f7ed81e`)
+3. `supply_ap_nidq_weights` had a `NameError` (`ap_edges`/`ni_edges` undefined) in the
+   sidecar write. (`29bcf13`)
+
+Also confirmed the **Troopa NIDQ analog sync** is a 1 Hz square wave (~500 ms high phase):
+`-xa` min-width must be ~500 ms; the initial 25 ms matched 0 edges. AP SY (`xd_384_6_500`,
+452 edges) ↔ NIDQ (`xa_1_500`, 452 edges) align within ~10–40 µs → clean linear AP→NIDQ
+fit. Artifacts: `ms_run/251031/{catgt,spikeglx_data/.../group003_KS4{,_nocatgt}}`,
+`catgt_test/run_ks4_cmp22.py`.
