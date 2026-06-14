@@ -194,3 +194,26 @@ don't depend on the sort probe.
 probe** (KS4's built-in / the meta-derived geometry mind_snag actually uses, NOT my SI probe) — for
 BOTH arms, with CatGT as the only difference. Until then, no claim about CatGT helping or hurting the
 sort is supported.
+
+### 7b. VALID comparison (2026-06-13) — Betty's probe, KS4 4.1.5, identical settings both arms
+
+Fixed both prior defects (correct probe geometry; version+settings held constant; CatGT
+the only difference). rec005_g0, Betty's probe (383 ch, y 20–3840), nblocks=5, Th 10/5.
+
+| arm | good | mua | clusters | spikes | good Contam%med |
+|---|---|---|---|---|---|
+| A raw → KS4 4.1.5 | 3 | 56 | 59 | 63,678 | 0.00 |
+| B CatGT → KS4 4.1.5 | 1 | 60 | 61 | 262,137 | 0.00 |
+| Betty raw KS4 **4.0.22**+do_CAR | 50 | 130 | 180 | 1,452,147 | 0.25 |
+
+**(1) CatGT did NOT improve the sort:** B detected 4× more spikes (gblcar/filter → cleaner
+detection) but they classified as mua; good units fell (1 vs 3). No isolation gain.
+**(2) KS4 version dominates:** both 4.1.5 arms are 15–50× below Betty's 4.0.22+do_CAR
+(1–3 good vs 50; 64k–262k vs 1.45M spikes). My 4.1.5 setup doesn't reproduce a healthy
+sort — that confound dwarfs CatGT.
+
+**Conclusion:** on this data CatGT-conditioning is not the lever; the KS4 version is.
+A meaningful CatGT test must run on **KS4 4.0.22** (the version that sorts this data well).
+Next: install KS4 4.0.22, rerun A (raw, do_CAR=True) vs B (CatGT, do_CAR=False) with
+Betty's probe/settings — only then is the CatGT effect isolatable on a healthy baseline.
+Artifacts: ks4_rec005_{raw_v2,catgt_v2}.
