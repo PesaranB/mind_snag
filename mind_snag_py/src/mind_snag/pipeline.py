@@ -133,10 +133,13 @@ class Pipeline:
                 self.cfg.curation.isi_violation_rate,
                 self.cfg.curation.isolated_t_ratio,
             )
-            logger.warning(
-                "Programmatic auto-curation not yet implemented. Skipping."
-            )
-            logger.info("--- Auto-curation skipped ---")
+            from mind_snag.curation.auto_curate import auto_curate
+            if grouped:
+                auto_curate(self.cfg, day, recs, tower, np_num, True)
+            else:
+                for rec in recs:
+                    auto_curate(self.cfg, day, [rec], tower, np_num, False)
+            logger.info("--- Auto-curation complete ---")
 
         # Stage 6: Isolated unit extraction
         if Stage.ISO_UNITS in active_stages:
