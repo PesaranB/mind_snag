@@ -419,3 +419,36 @@ For THIS rec, [10,5] is a poor operating point for well-isolated single units (l
 real units to contamination). Caveat: one recording; do not generalize a lab default from it.
 Actionable: expose `Th_universal`/`Th_learned` in `KilosortConfig` (currently hardcoded to KS
 defaults) so Th becomes a validated, swept choice. Tool: `tools/assess_clustering_mechanism.py`.
+
+### 7g. Is the high Th_universal justified by "mouse universal templates unsuitable for NHP"? (2026-06-14)
+
+Hypothesis (review): Th_universal=10 is high because KS4's shipped universal templates
+are mouse-designed and unsuitable for NHP. Tested on rec003 before any Th sweep.
+
+- **The pipeline does not use mouse templates.** `templates_from_data=True` in Betty's
+  PRODUCTION sort (group005_KS4) AND both our sorts. KS4 then REBUILDS the universal
+  templates from *this* recording (`extract_wPCA_wTEMP`: a Th_single_ch=6 snippet detector
+  → SVD→wPCA, KMeans→wTEMP). The log line "Re-computing universal templates from data:
+  1149" is this step. So the detection basis is NHP-data-derived, not mouse.
+
+- **KS4's shipped (mouse) template path is non-functional here anyway:** `get_waves` →
+  `template_path()` downloads `wTEMP.npz` from kilosort.org/downloads → **HTTP 404** (both
+  4.0.22 and the 4.1.5 env). `templates_from_data=False` would crash; data-derived is the
+  only working route.
+
+- **The data-derived basis represents NHP good-unit waveforms well.** Learned good-unit
+  peak-channel waveforms vs the universal basis: max correlation to a single universal
+  template median **0.96** (10th pct 0.87–0.91); trough→peak widths learned 0.13–1.20 ms
+  vs universal bank 0.17–0.93 ms (bank slightly narrower at the wide tail). (wPCA
+  reconstruction R²≈1.0 is partly tautological — KS4 parameterizes templates in wPCA — so
+  the max-corr/width comparisons are the informative ones.) Fig:
+  `/cdz/pesaranlab/agents/tmp/plots/universal_template_adequacy.png`.
+
+**Conclusion.** No evidence for the mouse-template concern on this recording: the universal
+templates are NHP-data-derived (by setting and by necessity) and fit the NHP waveforms well.
+So Th_universal=10 is **not** justified as compensation for mouse-template mismatch — if the
+concern were real, `templates_from_data=True` (already on) is the fix, not a higher
+threshold. Combined with §7f, the [10,5] setting's actual effect here was contamination/
+under-split, not template-mismatch protection. Tool: `tools/assess_universal_templates.py`.
+Caveat: shipped-vs-data-derived shapes could not be directly compared (file 404); the
+conclusion rests on (a) data-derived is what's used, (b) it fits NHP waveforms well.
