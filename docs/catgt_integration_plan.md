@@ -493,3 +493,42 @@ intent points: A population **[7.5,8.5]** (101 units); B biophysics **[10,10]** 
 0.935); C general (max N | purity≥0.92) **[10,9.5]** (86 units @ 0.933 — best practical
 high-purity point, +5 units over [10,10]). Yield peaks at Th_universal≈7.5 (lower didn't
 help). Betty [10,5] and KS default [9,8] still dominated. ~62 min total compute.
+
+### 7i. Independent bombcell 0.84 cross-check of the operating points (2026-06-14)
+
+Ran the lab's bombcell (Python 0.84, env recipe at `brainsadmin/calibration/bombcell`) on
+5 operating points (NP1.0 gain_to_uV=2.34375). bombcell adds dimensions auto_curate lacks:
+**somatic-waveform** classification (GOOD vs NON-SOMA = axonal/dendritic shape) and
+**noise-waveform** rejection (NOISE), plus its own RPV/%-missing/SNR/presence metrics.
+
+bombcell whole-sort verdict (GOOD / MUA / NON-SOMA / NOISE) and the cross-tab onto OUR
+auto_curate-isolated units:
+
+| op point | ours iso | bc GOOD(total) | among OUR iso: GOOD / NON-SOMA / MUA / NOISE | bcGOOD∩ours | med RPV | med SNR |
+|---|---|---|---|---|---|---|
+| A pop [7.5,8.5] | 101 | 33 | 28 / 45 / 11 / 17 | 28/33 | 0.000 | 85 |
+| C gen [10,9.5]  | 86  | 29 | 25 / 43 / 6 / 12  | 25/29 | 0.000 | 94 |
+| B bio [10,10]   | 81  | 27 | 25 / 36 / 6 / 14  | 25/27 | 0.000 | 94 |
+| default [9,8]   | 84  | 31 | 25 / 43 / 8 / 8   | 25/31 | 0.004 | 81 |
+| **Betty [10,5]**| 37  | **17** | 12 / 15 / 7 / 3 | 12/17 | 0.006 | 86 |
+
+**Findings.**
+1. **bombcell corroborates that Betty's [10,5] is the worst** operating point: fewest somatic
+   GOOD (17 vs ~27–33) and most MUA — independent confirmation of §7f/§7h.
+2. **The strict somatic-single-unit count is ~25–30 and Th-insensitive** among the good points
+   (A/C/B/default), and bombcell-GOOD is ⊂ our isolated (auto_curate captures 85–93% of it,
+   missing only 2–6). So auto_curate is a *superset* gate.
+3. **The Th-driven yield swing (84↔101) is mostly NON-SOMA + NOISE, not somatic GOOD.** ~half of
+   our isolated units are bombcell NON-SOMA; the yield-max point A also admits the most NOISE
+   (17) — a precision cost of the population intent.
+4. **Independent-metric corroboration of purity ranking:** median bombcell RPV among our isolated
+   is ~0 for A/C/B (cleaner than default/Betty) and SNR is highest at C/B (94) — consistent with
+   the auto_curate purity ordering.
+
+**Reframing for intent.** If the intent is *pristine somatic single units* (bombcell GOOD), Th
+barely matters beyond avoiding [10,5] → you get ~25–30. If it's *all well-isolated units incl.
+non-somatic* (our UnitIso), Th matters (84↔101). **Caveat:** the large NON-SOMA fraction may be
+partly bombcell's mouse-tuned somatic criteria on NHP thalamic waveforms (cf. §7g NHP-tuning
+theme) rather than true axonal units — would need waveform inspection / NHP-tuned bombcell
+params to disentangle. Figure: `/cdz/pesaranlab/agents/tmp/plots/bombcell_crosstab.png`.
+Tool: `tools/th_search/bombcell_run.py`.
