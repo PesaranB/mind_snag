@@ -106,12 +106,23 @@ class KilosortConfig:
     applies to OLDER KS4 (≤4.0); KS4 4.1.x REMOVED it and raises on an unrecognized
     key, so run_kilosort4 skips it there. With CatGT enabled the chain is CatGT
     gblcar → KS4 whitening (the lab's calib harness does exactly this, no do_CAR).
+
+    ``Th_universal`` / ``Th_learned`` are the KS4 spike-DETECTION thresholds (1st-pass
+    universal templates, 2nd-pass learned templates; lower = more spikes). KS4 defaults
+    are 9 / 8. These are the dominant lever on curated unit yield: an intent-driven
+    search on Troopa 251031 rec003 (cortex, M1) found distinct Pareto-optimal operating
+    points — ~[7.5, 8.5] for max yield, ~[10, 10] for max purity — and that the
+    production [10, 5] is dominated (low Th_learned over-detects → contaminated clusters
+    that fail curation). See docs/catgt_integration_plan.md §7f–§7i. Set per recording
+    intent; None = KS4 default.
     """
 
     do_CAR: bool | None = None   # only honored by KS4 ≤4.0; skipped on 4.1.x (no such key)
     nblocks: int | None = None
     batch_size: int = 60000
     n_chan_bin: int = 385
+    Th_universal: float | None = None   # KS4 1st-pass detection threshold (default 9)
+    Th_learned: float | None = None     # KS4 2nd-pass detection threshold (default 8)
 
 
 @dataclass

@@ -236,9 +236,13 @@ def _run_ks4_api(
     settings["n_chan_bin"] = cfg.kilosort.n_chan_bin
     settings["batch_size"] = cfg.kilosort.batch_size
 
-    # `nblocks` is a SETTINGS key (drift blocks) — set it in the dict.
+    # `nblocks` + detection thresholds are SETTINGS keys — set in the dict.
     if cfg.kilosort.nblocks is not None:
         settings["nblocks"] = cfg.kilosort.nblocks
+    if cfg.kilosort.Th_universal is not None:
+        settings["Th_universal"] = cfg.kilosort.Th_universal
+    if cfg.kilosort.Th_learned is not None:
+        settings["Th_learned"] = cfg.kilosort.Th_learned
 
     # `do_CAR` is NOT a settings key — in KS4 4.0.x it is a top-level run_kilosort()
     # KWARG (default True), so putting it in `settings` is a silent no-op and KS4
