@@ -236,36 +236,39 @@ def _run_ks4_api(
     settings["n_chan_bin"] = cfg.kilosort.n_chan_bin
     settings["batch_size"] = cfg.kilosort.batch_size
 
-    # do_CAR existence is VERSION-gated, not DEFAULT_SETTINGS-gated: KS4 4.0.x
-    # accepts `do_CAR` but does NOT list it in DEFAULT_SETTINGS (it injects its own
-    # default=True later), so a `key in settings` test wrongly drops the override and
-    # KS4 silently CARs — double-CAR on top of CatGT gblcar. KS4 4.1.x genuinely
-    # removed do_CAR (passing it raises "Unrecognized settings"). Gate on version.
+    # `nblocks` is a SETTINGS key (drift blocks) — set it in the dict.
+    if cfg.kilosort.nblocks is not None:
+        settings["nblocks"] = cfg.kilosort.nblocks
+
+    # `do_CAR` is NOT a settings key — in KS4 4.0.x it is a top-level run_kilosort()
+    # KWARG (default True), so putting it in `settings` is a silent no-op and KS4
+    # CARs anyway -> double-CAR on top of CatGT gblcar. KS4 4.1.x removed do_CAR
+    # entirely (the kwarg is gone; passing it raises TypeError). Pass it as a kwarg,
+    # version-gated.
     import kilosort as _ks
     ver = tuple(int(x) for x in _ks.__version__.split(".")[:2])
-    ks_has_do_CAR = ver < (4, 1)
-    for key, val in (("do_CAR", cfg.kilosort.do_CAR), ("nblocks", cfg.kilosort.nblocks)):
-        if val is None:
-            continue
-        if key == "do_CAR" and not ks_has_do_CAR:
+    run_kwargs = {}
+    if cfg.kilosort.do_CAR is not None:
+        if ver < (4, 1):
+            run_kwargs["do_CAR"] = cfg.kilosort.do_CAR
+        else:
             logger.info(
-                "KS4 %s dropped do_CAR; skipping override (CatGT gblcar handles CAR).",
+                "KS4 %s removed do_CAR; ignoring override (CatGT gblcar handles CAR).",
                 _ks.__version__,
             )
-            continue
-        settings[key] = val
 
     # Probe: KS4 requires one (it raises "no probe_name or probe_path provided" if
     # absent). The Python port previously passed none — sorting only worked via the
     # KS4 GUI. Derive the probe from the SpikeGLX .ap.meta next to the data.
     probe = _probe_from_meta(input_data, cfg.kilosort.n_chan_bin)
 
-    logger.info("Starting Kilosort4...")
+    logger.info("Starting Kilosort4... (do_CAR=%s)", run_kwargs.get("do_CAR", "<KS4 default>"))
     run_kilosort(
         settings=settings,
         probe=probe,
         filename=str(input_data),
         results_dir=results_dir,
+        **run_kwargs,
     )
     logger.info("Kilosort4 completed successfully.")
 
