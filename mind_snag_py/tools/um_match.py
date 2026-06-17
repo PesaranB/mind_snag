@@ -21,11 +21,43 @@ D1, D2 = sys.argv[1], sys.argv[2]
 # neuron has a common coordinate across days. UnitMatch's auto drift-correction
 # undershoots a large (~60um) overnight shift; pre-aligning lets it match + refine.
 PRESHIFT = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
+# Restrict matching to present-throughout units (fire >0.5Hz in >=MIN_PRESENCE of
+# gates). Partial-day concat units make unreliable footprints + spurious matches;
+# pre-filtering to the stable chronic core is the correct cross-day match set.
+MIN_PRESENCE = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
 CD = Path("/vol/cortex/nvme-scratch/pesaranlab/bijan_troopa/concat")
+
+
+def _stable_label_tsv(day, min_presence):
+    """Write a cluster_group tsv marking only present-throughout UnitIso units 'good'."""
+    import json as _json
+    cm = _json.load(open(CD / f"{day}_concat_meta.json"))["gates"]
+    offs = np.array([g["samp_start"] for g in cm] + [cm[-1]["samp_end"]])
+    dur = np.array([(g["samp_end"] - g["samp_start"]) / 30000 for g in cm])
+    st = np.load(CD / f"{day}_concat_KS4" / "spike_times.npy").ravel().astype(np.int64)
+    sc = np.load(CD / f"{day}_concat_KS4" / "spike_clusters.npy").ravel()
+    iso = set(_json.load(open(CD / f"{day}_concat_iso.json")))
+    stable = set()
+    for c in iso:
+        gi = np.searchsorted(offs, st[sc == c], "right") - 1
+        rate = np.array([(gi == k).sum() / dur[k] for k in range(len(cm))])
+        if (rate > 0.5).mean() >= min_presence:
+            stable.add(int(c))
+    out = CD / f"{day}_UM" / f"cluster_group_stable{int(min_presence*100)}.tsv"
+    with open(out, "w") as f:
+        f.write("cluster_id\tgroup\n")
+        for c in np.unique(sc):
+            f.write(f"{int(c)}\t{'good' if int(c) in stable else 'mua'}\n")
+    return str(out), len(stable)
 
 param = dp.get_default_param()
 wave_paths = [str(CD / f"{D1}_UM" / "RawWaveforms"), str(CD / f"{D2}_UM" / "RawWaveforms")]
-label_paths = [str(CD / f"{D1}_UM" / "cluster_group.tsv"), str(CD / f"{D2}_UM" / "cluster_group.tsv")]
+if MIN_PRESENCE > 0:
+    l1, n1s = _stable_label_tsv(D1, MIN_PRESENCE); l2, n2s = _stable_label_tsv(D2, MIN_PRESENCE)
+    label_paths = [l1, l2]
+    print(f"presence pre-filter >={MIN_PRESENCE:.0%} gates: {D1} {n1s} stable units, {D2} {n2s} stable units")
+else:
+    label_paths = [str(CD / f"{D1}_UM" / "cluster_group.tsv"), str(CD / f"{D2}_UM" / "cluster_group.tsv")]
 # UnitMatch expects 3-col channel positions (x, y, z); KS gives 2D -> embed z=0
 cp1 = np.load(CD / f"{D1}_UM" / "channel_positions.npy").astype(float)
 cp2 = np.load(CD / f"{D2}_UM" / "channel_positions.npy").astype(float)

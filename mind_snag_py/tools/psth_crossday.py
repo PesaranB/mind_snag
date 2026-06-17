@@ -24,6 +24,8 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 MATCH = sys.argv[1]; D1, D2 = sys.argv[2], sys.argv[3]; OUT = Path(sys.argv[4])
 NP = int(sys.argv[5]) if len(sys.argv) > 5 else 9999
+MIN_PRESENCE = float(sys.argv[6]) if len(sys.argv) > 6 else 0.8  # frac of gates a unit must fire in
+RATE_THR = 0.5                                                    # Hz; gate "active" threshold
 OUT.mkdir(parents=True, exist_ok=True)
 PROJ = Path("/bdz/pesaranlab/Troopa_Thalamus_Ephys_Behave1")
 CD = Path("/vol/cortex/nvme-scratch/pesaranlab/bijan_troopa/concat")
@@ -88,26 +90,44 @@ def day_trials(day):
     return cm, trials
 
 
+_SPK = {}
+def _load(day):
+    if day not in _SPK:
+        KS = CD / f"{day}_concat_KS4"
+        _SPK[day] = (np.load(KS / "spike_times.npy").ravel().astype(np.int64),
+                     np.load(KS / "spike_clusters.npy").ravel())
+    return _SPK[day]
+
+
 def cluster_spikes_by_gate(day, clu):
-    KS = CD / f"{day}_concat_KS4"
-    st = np.load(KS / "spike_times.npy").ravel().astype(np.int64)
-    sc = np.load(KS / "spike_clusters.npy").ravel()
+    st, sc = _load(day)
     return st[sc == clu]
 
 
-def aligned(cm, trials, cst):
-    """Return per-trial relative spike times + trial direction, sorted by direction."""
+def active_gates(cm, cst):
+    """Set of gate indices where the unit fires > RATE_THR Hz; + presence fraction."""
+    act = set()
+    for gi, g in enumerate(cm):
+        n = ((cst >= g["samp_start"]) & (cst < g["samp_end"])).sum()
+        dur = (g["samp_end"] - g["samp_start"]) / FS
+        if dur > 0 and n / dur > RATE_THR:
+            act.add(gi)
+    return act, len(act) / len(cm)
+
+
+def aligned(cm, trials, cst, act):
+    """Per-trial relative spike times + direction, ONLY for trials in active gates."""
     by_gate = {}
     out = []
     for gi, go, tgt, ang in trials:
+        if gi not in act:                 # gate out recordings where the unit is absent
+            continue
         g = cm[gi]
         if gi not in by_gate:
             sel = cst[(cst >= g["samp_start"]) & (cst < g["samp_end"])]
             by_gate[gi] = (sel - g["samp_start"]) / FS
-        loc = by_gate[gi]
-        d = loc - go
+        d = by_gate[gi] - go
         out.append((d[(d >= WIN[0]) & (d <= WIN[1])], tgt, ang))
-    # sort by angle (then target) so directions group
     out.sort(key=lambda x: (np.nan_to_num(x[2], nan=99), x[1]))
     return out
 
@@ -145,19 +165,28 @@ cm1, tr1 = day_trials(D1); cm2, tr2 = day_trials(D2)
 print(f"{D1}: {len(tr1)} TC9 trials; {D2}: {len(tr2)} TC9 trials", flush=True)
 pairs = json.load(open(MATCH)).get("pairs", json.load(open(MATCH)).get("pairs_metric", []))
 pairs = pairs[:NP]
-pdf = PdfPages(OUT / f"psth_crossday_{D1}_{D2}.pdf")
-for n, p in enumerate(pairs):
+# keep only pairs where BOTH clusters are present-throughout (stable chronic candidates)
+kept = []
+for p in pairs:
     c1, c2 = int(p[0]), int(p[1])
-    a1 = aligned(cm1, tr1, cluster_spikes_by_gate(D1, c1))
-    a2 = aligned(cm2, tr2, cluster_spikes_by_gate(D2, c2))
+    act1, pr1 = active_gates(cm1, cluster_spikes_by_gate(D1, c1))
+    act2, pr2 = active_gates(cm2, cluster_spikes_by_gate(D2, c2))
+    if min(pr1, pr2) >= MIN_PRESENCE:
+        kept.append((c1, c2, act1, act2, pr1, pr2))
+print(f"{len(kept)}/{len(pairs)} pairs present in >={MIN_PRESENCE:.0%} of gates on BOTH days (stable)", flush=True)
+
+pdf = PdfPages(OUT / f"psth_crossday_{D1}_{D2}.pdf")
+for n, (c1, c2, act1, act2, pr1, pr2) in enumerate(kept):
+    a1 = aligned(cm1, tr1, cluster_spikes_by_gate(D1, c1), act1)
+    a2 = aligned(cm2, tr2, cluster_spikes_by_gate(D2, c2), act2)
     fig, ax = plt.subplots(2, 2, figsize=(11, 7), gridspec_kw={"height_ratios": [3, 2]})
-    panel(ax[0, 0], ax[1, 0], a1, f"{D1}  clu {c1}  (n={len(a1)} trials)")
-    panel(ax[0, 1], ax[1, 1], a2, f"{D2}  clu {c2}  (n={len(a2)} trials)")
-    fig.suptitle(f"Candidate neuron {n+1}/{len(pairs)} — center-out delayed-reach, aligned to Go, by direction\n"
-                 f"{D1} clu{c1}  <->  {D2} clu{c2}", fontsize=10)
+    panel(ax[0, 0], ax[1, 0], a1, f"{D1}  clu {c1}  (n={len(a1)} tr, present {pr1:.0%} gates)")
+    panel(ax[0, 1], ax[1, 1], a2, f"{D2}  clu {c2}  (n={len(a2)} tr, present {pr2:.0%} gates)")
+    fig.suptitle(f"Stable candidate {n+1}/{len(kept)} — center-out delayed-reach, aligned to Go, by direction "
+                 f"(trials gated to active gates)\n{D1} clu{c1}  <->  {D2} clu{c2}", fontsize=10)
     plt.tight_layout(rect=[0, 0, 1, 0.94])
     png = OUT / f"neuron_{n+1:02d}_{D1}c{c1}_{D2}c{c2}.png"
     fig.savefig(png, dpi=110); pdf.savefig(fig); plt.close(fig)
-    print(f"  neuron {n+1}: {D1} clu{c1} ({len(a1)} tr) | {D2} clu{c2} ({len(a2)} tr) -> {png.name}", flush=True)
+    print(f"  stable {n+1}: {D1} clu{c1} ({len(a1)} tr) | {D2} clu{c2} ({len(a2)} tr)", flush=True)
 pdf.close()
-print(f"\nsaved {len(pairs)} per-neuron figures + {OUT}/psth_crossday_{D1}_{D2}.pdf", flush=True)
+print(f"\nsaved {len(kept)} stable per-neuron figures + {OUT}/psth_crossday_{D1}_{D2}.pdf", flush=True)
