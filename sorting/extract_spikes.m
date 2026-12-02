@@ -27,6 +27,7 @@ function extract_spikes(cfg, day, rec, tower, np, grouped)
 %   See also: run_kilosort4, compute_isolation, mind_snag_config
 
 data_root = cfg.data_root;
+output_root = cfg.output_root;
 assert(~isempty(data_root), 'mind_snag:config', 'cfg.data_root must be set.');
 
 if ~exist('grouped', 'var'); grouped = 0; end
@@ -71,7 +72,7 @@ if exist(groupfile, 'file') && grouped == 1
         for iR = 1:length(group)
             rec_this = rec{iR};
             rec_dir = fullfile(data_root, day, rec_this);
-            output_dir = fullfile(data_root, day, rec_this);
+            output_dir = fullfile(output_root, day, rec_this);
 
             if ~exist(output_dir, 'dir')
                 mkdir(output_dir);
@@ -192,7 +193,7 @@ elseif exist(groupfile, 'file') && grouped == 0
 
     KSversion = cfg.ks_version;
 
-    output_dir = fullfile(data_root, day, rec_this);
+    output_dir = fullfile(output_root, day, rec_this);
     if ~exist(output_dir, 'dir')
         mkdir(output_dir);
     end

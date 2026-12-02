@@ -112,3 +112,22 @@ mind-snag run --config config.yaml --day 250224 --recs 007 009 010 \
 - **Indexing**: 0-indexed internally, 1-indexed in stored files for backward compatibility.
 - **Tests**: `pytest mind_snag_py/tests/` — 41 tests covering config, I/O, sorting, stitching, paths, PSTH.
 - **Docs**: `mind_snag_py/docs/migration_guide.md` (MATLAB→Python mapping), `data_format.md` (HDF5 schemas).
+
+## Team Memory (multiuser — READ FIRST)
+
+Shared project memory is served by the PennCubed connector — `team_memory(project="mind_snag")` to read, `team_memory_write(project="mind_snag", ...)` to record. Read the index at the start of substantive work.
+
+**Keeping it current (no separate refresh process — this IS the refresh process):** there is no
+scheduled job that syncs team-memory (session-scoped cron here can't survive between work
+sessions, so one was deliberately not set up). Instead: whenever a session materially edits this
+CLAUDE.md's status/findings, also push a short `team_memory_write(..., action="revise", ...)` to
+the matching fact(s) before ending the session — a few sentences, not a rewrite; the CLAUDE.md
+edit you just made is the source material. Check the current team-memory index for this project's
+fact names first rather than assuming they're still the same ones. If a fact's whole premise
+changes (not just an addendum), pass `description=` on the revise call too — that's what the
+INDEX.md pointer and anyone skimming actually read first, and an addendum without it leaves the
+index asserting a superseded claim.
+
+
+Shared conventions:
+@/cdz/pesaranlab/agents/bijan/ops/playbooks/PROJECT-CONVENTIONS.md

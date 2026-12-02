@@ -1,0 +1,13 @@
+{
+  "run_id": "db95d63e16844beeb9312607f67cd4f3",
+  "mined_at": "20260809T070322Z",
+  "session_owner": "bijan",
+  "session_owner_home": "/home/bijan",
+  "project": "mind_snag",
+  "repo_path": "/cdz/pesaranlab/agents/bijan/mind_snag",
+  "source_sessions": [
+    "b35adbd8-5284-4be9-81d4-71baf0448530",
+    "78271013-c9cf-466f-83e2-57275709c703"
+  ],
+  "candidate_report": "**No new promotable facts found.**\n\n**Reasoning by session:**\n\n**Session `78271013`** (\"Compare catGT and MindSnag preprocessing artifact rejection\", 2026-07-08):\n- `ai-title` confirms the session's scope was exactly the CatGT/artifact rejection comparison.\n- All technical content extracted from that session (gfix defaults `0.4,0.1,0.02`, KS4 `artifact_threshold` off by default, absence of waveform-level rejection) is already captured in the two existing team-memory entries (`mind-snag-no-artifact-rejection` and `catgt-gfix-artifact-rejection`).\n- Later turns in the session (`lastPrompt` trace, lines 70\u20131109) are pure memory-infrastructure work (promoting user memories to lab store, setting up cc-relay, moving penncubed-mcp service) \u2014 no new mind_snag pipeline facts.\n\n**Session `b35adbd8`** (\"Review mind-snag paper\"):\n- Session was user asking Claude to read a Google Drive URL. The session content lines are all >25k-token JSON objects that the Grep tool shows as \"Omitted long matching line\" \u2014 the text content is inaccessible without the log-parser CLI.\n- The `lastPrompt` trace shows the session transitioned from paper reading to expanding a grant section (`\u00a7C1.1`). No evidence of pipeline technical discoveries made during this session that are independently verifiable against the repo.\n\n**Repo state cross-check (not promotable \u2014 sourced from repo, not session logs):**\nThe `mind_snag_py/tools/` directory (30+ analysis scripts: `psth_crossday.py`, `cross_day_match.py`, `unitmatch_adapter.py`, `th_search/`, drift/yield/purity tools) is not mentioned in CLAUDE.md, but these were added in commits on the `catgt-integration` branch and cannot be traced to either of the two sessions examined. Not promotable under the task's sourcing requirement.\n\n**Needs verification, not promoted:**\n- Whether session `b35adbd8` contained any concrete pipeline parameter values or algorithm decisions discovered from the paper \u2014 content is inaccessible via available tools (Read fails on token overflow, Grep omits long lines, distilled index files were access-denied). A re-run with Bash access to `claude_log_parser.py` could resolve this."
+}

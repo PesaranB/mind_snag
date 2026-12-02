@@ -17,6 +17,7 @@ function extract_isolated_units(cfg, day, rec, tower, np, grouped)
 %   See also: compute_isolation, extract_spikes
 
 data_root = cfg.data_root;
+output_root = cfg.output_root;
 
 if cfg.ks_version == 4
     KSname = '/KSsave_KS4';
@@ -40,7 +41,7 @@ for i = 1:nR
     end
     rec_this = rec{i};
 
-    folderName = fullfile(data_root, day, rec_this, ...
+    folderName = fullfile(output_root, day, rec_this, ...
         ['rec' rec_this '.' tower '.' num2str(np) '.' GROUPEDFLAG]);
 
     fprintf('Loading: %s.NPclu.mat\n', folderName);
@@ -52,10 +53,10 @@ for i = 1:nR
         clear tmpClu fileIso SortData
         tmpClu = cluIds(ic);
         if grouped
-            fileIso = fullfile(data_root, day, rec_this, rec_name, KSname, ...
+            fileIso = fullfile(output_root, day, rec_this, rec_name, KSname, ...
                 ['rec' rec_this '.' tower '.' num2str(np) '.' num2str(tmpClu) '.' GROUPEDFLAG '.SortData.mat']);
         else
-            fileIso = fullfile(data_root, day, rec_this, KSname, ...
+            fileIso = fullfile(output_root, day, rec_this, KSname, ...
                 ['rec' rec_this '.' tower '.' num2str(np) '.' num2str(tmpClu) '.' GROUPEDFLAG '.SortData.mat']);
         end
 

@@ -106,14 +106,21 @@ end
 %% Stage 5: Auto-curation
 if ismember('curation', stages)
     fprintf('--- Stage 5: Auto-curation ---\n');
-    fprintf('Note: Auto-curation currently requires the Spike_sorting_GUI_KS4_V5 app.\n');
     fprintf('Thresholds: L-Ratio=%.2f, ISI=%.2f, t-Ratio=%.2f\n', ...
         cfg.curation.l_ratio_threshold, ...
         cfg.curation.isi_violation_rate, ...
         cfg.curation.isolated_t_ratio);
-    warning('mind_snag:curation', ...
-        'Programmatic auto-curation not yet extracted from GUI. Skipping.');
-    fprintf('--- Auto-curation skipped ---\n\n');
+    % Non-GUI method (default)
+    if grouped
+        auto_curate(cfg, day, recs, tower, np, 1);
+    else
+        for i = 1:length(recs)
+            auto_curate(cfg, day, recs{i}, tower, np, 0);
+        end
+    end
+    % GUI-based method (hidden window) — uncomment to use instead
+    % Spike_sorting_GUI_KS4_V8.autoRun(cfg, day, recs, tower, np, grouped);
+    fprintf('--- Auto-curation complete ---\n\n');
 end
 
 %% Stage 6: Isolated unit extraction

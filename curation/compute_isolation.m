@@ -23,6 +23,7 @@ function compute_isolation(cfg, day, rec, tower, np, grouped, clu_id)
 %   See also: extract_spikes, extract_isolated_units, mind_snag_config
 
 data_root = cfg.data_root;
+output_root = cfg.output_root;
 assert(~isempty(data_root), 'mind_snag:config', 'cfg.data_root must be set.');
 
 if nargin < 7; clu_id = []; end
@@ -69,7 +70,7 @@ for i = 1:nR
     rec_this = rec{i};
 
     if grouped == 1
-        NPclu_KSdir = fullfile(data_root, day, rec_this, ...
+        NPclu_KSdir = fullfile(output_root, day, rec_this, ...
             ['rec' num2str(rec_this) '.' tower '.' num2str(np) '.' GROUPEDFLAG '.NPclu.mat']);
         NPclu_data = load(NPclu_KSdir);
         RecspikeTemps = NPclu_data.NPclu(:,2);
@@ -230,9 +231,9 @@ for i = 1:nR
         end
 
         if grouped
-            output_dir = fullfile(data_root, day, rec_this, rec_name, KSsaveDir);
+            output_dir = fullfile(output_root, day, rec_this, rec_name, KSsaveDir);
         else
-            output_dir = fullfile(data_root, day, rec_this, KSsaveDir);
+            output_dir = fullfile(output_root, day, rec_this, KSsaveDir);
         end
         if ~exist(output_dir, 'dir')
             mkdir(output_dir);
